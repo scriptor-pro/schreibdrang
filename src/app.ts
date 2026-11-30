@@ -53,7 +53,8 @@ import { frenchSpacing } from "./espaces";
 import { ordinalChanges, ordinalsMessage } from "./ordinaux";
 import { NEW_PLAY, classifyPlay, parsePlay, playPosition, renumberChanges, renumberMessage, renumberOutline, sceneOffset } from "./theatre";
 import { playLanguage, theatreExtension } from "./theatre-editeur";
-import { playModel, playToPandoc } from "./theatre-pandoc";
+import { playModel, playToEpub, playToPandoc } from "./theatre-pandoc";
+import { screenplayToEpub } from "./scenario-pandoc";
 import type { PlayLayout, PlayPage } from "./theatre-pandoc";
 import { knownPlayExport, loadPlayExports, playExportKind, savePlayExports, withPlayExport } from "./theatre-exports";
 import {
@@ -2414,15 +2415,15 @@ function chosenPlayExport(): { layout: PlayLayout; page: PlayPage } {
 
 btnExport.addEventListener("click", () => {
   // Un scénario s'exporte en PDF et en Fountain ; les autres formats de
-  // texte, dans tous les formats d'export sauf ceux du scénario. Le RTF vaut
-  // pour tous. Une pièce ne s'exporte pas en EPUB.
+  // texte, dans tous les formats d'export sauf ceux du scénario. Le RTF et
+  // l'EPUB valent pour tous.
   const scenario = currentFormat === "scenario";
   const theatre = currentFormat === "theatre";
   let first: HTMLInputElement | undefined;
   for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="format"]')) {
     const forScenario = radio.value === "fountain" || radio.value === "fdx";
-    const everywhere = radio.value === "pdf" || radio.value === "rtf";
-    radio.disabled = radio.value === "fdx" || (!everywhere && forScenario !== scenario) || (theatre && radio.value === "epub");
+    const everywhere = radio.value === "pdf" || radio.value === "rtf" || radio.value === "epub";
+    radio.disabled = radio.value === "fdx" || (!everywhere && forScenario !== scenario);
     radio.parentElement!.classList.toggle("disabled", radio.disabled);
     if (!radio.disabled) first ??= radio;
   }
@@ -2434,7 +2435,7 @@ btnExport.addEventListener("click", () => {
     font.textContent = scenario && (value === "pdf" || value === "rtf") ? "en Courier Prime" : theatre ? "selon la mise en page" : "en Literata";
   }
   // Une pièce : sa mise en page et son format de page, retenus pour chaque fichier.
-  exportPlay.hidden = !theatre;
+  syncExportPlay();
   if (theatre) {
     const known = knownPlayExport(playExports, currentPath);
     for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="play-layout"], input[name="play-page"]')) {
@@ -2445,6 +2446,15 @@ btnExport.addEventListener("click", () => {
   exportDialog.returnValue = "cancel";
   exportDialog.showModal();
 });
+
+// La mise en page d'une pièce n'a pas de sens pour l'EPUB, qui a une seule
+// allure et pas de format de page : son choix est masqué quand l'EPUB est coché.
+function syncExportPlay() {
+  const format = new FormData(exportDialog.querySelector("form")!).get("format");
+  exportPlay.hidden = currentFormat !== "theatre" || format === "epub";
+}
+
+for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="format"]')) radio.addEventListener("change", syncExportPlay);
 
 // Le nom proposé pour un export : celui du fichier, sans son extension.
 function exportName(): string {
@@ -2509,6 +2519,31 @@ async function exportScreenplayPdf(path: string): Promise<string> {
     : `Exporté sans page de titre, ${size} : ${path}. Pour en avoir une, crée d'abord la page de couverture (menu Scénario).`;
 }
 
+// EPUB d'une pièce ou d'un scénario : traduit ici, fabriqué par Pandoc avec la
+// feuille de style du format. Le scénario prend le titre et les auteurs de sa
+// couverture ; sans couverture, il n'a pas de page de titre. Rend le message à
+// afficher.
+async function exportEpub(path: string, start: number): Promise<string> {
+  const text = view.state.doc.toString();
+  if (currentFormat === "theatre") {
+    const meta = { title: exportName(), authors: [], subtitle: null, titlePage: true };
+    await invoke("export_epub", { path, kind: "piece", markdown: playToEpub(text), meta });
+  } else {
+    const cover = completeCover();
+    const meta = cover
+      ? {
+          title: cover.title,
+          authors: cover.authors.map((author) => author.name),
+          subtitle: cover.source ? `D'après ${cover.source}` : null,
+          titlePage: true,
+        }
+      : { title: exportName(), authors: [], subtitle: null, titlePage: false };
+    await invoke("export_epub", { path, kind: "scenario", markdown: screenplayToEpub(text), meta });
+    if (!cover) return `Exporté sans page de titre : ${path}. Pour en avoir une, crée d'abord la page de couverture (menu Scénario).`;
+  }
+  return `Exporté en ${((performance.now() - start) / 1000).toFixed(1)} s : ${path}`;
+}
+
 // « Annuler » n'est pas un bouton d'envoi : la touche Entrée dans la boîte
 // de dialogue déclenche ainsi « Exporter… ».
 document.querySelector<HTMLButtonElement>("#export-cancel")!.addEventListener("click", () => {
@@ -2535,6 +2570,12 @@ exportDialog.addEventListener("close", async () => {
     // demande ni Pandoc ni XeLaTeX.
     if (format === "rtf") {
       setStatus(await exportRtf(path));
+      return;
+    }
+    // Une pièce ou un scénario en EPUB : leur propre traduction et leur
+    // feuille de style ; le choix de mise en page de la pièce reste intact.
+    if (format === "epub" && (currentFormat === "theatre" || currentFormat === "scenario")) {
+      setStatus(await exportEpub(path, start));
       return;
     }
     if (currentFormat === "theatre" && playExportKind(format) === "layout") {
