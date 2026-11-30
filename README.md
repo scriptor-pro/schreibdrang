@@ -36,6 +36,8 @@ Ce qui n'existe pas encore : l'export Final Draft d'un scénario, les apparition
 
 Les paquets se téléchargent sur la page des [publications](https://github.com/scriptor-pro/schreibdrang/releases), dans la rubrique « Assets » de la dernière version. Ils ne sont pas signés : Windows et macOS affichent un avertissement à la première ouverture.
 
+Ce dont l'app a besoin (système, Pandoc et XeLaTeX selon les imports et les exports) est détaillé dans [requirements.md](requirements.md).
+
 ### Windows
 
 1. Télécharger `schreibdrang-prototype_<version>_x64-setup.exe` (ou, au choix, le `.msi`).
