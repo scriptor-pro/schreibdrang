@@ -1432,7 +1432,10 @@ mod tests {
 
     /// Passe un EPUB à EPUBCheck : ni erreur ni avertissement.
     fn epubcheck(path: &Path) -> Result<(), String> {
+        // En anglais : la recherche de « ERROR » et « WARNING » ne dépend
+        // pas de la langue du système.
         let output = Command::new("epubcheck")
+            .args(["--locale", "en"])
             .arg(path)
             .output()
             .map_err(|e| format!("EPUBCheck introuvable ({e})"))?;
@@ -1442,6 +1445,14 @@ mod tests {
         } else {
             Err(text)
         }
+    }
+
+    #[test]
+    #[ignore]
+    fn epubcheck_refuse_un_faux_epub() {
+        let path = epub_essais().join("faux.epub");
+        fs::write(&path, "pas une archive").unwrap();
+        assert!(epubcheck(&path).is_err());
     }
 
     #[test]
