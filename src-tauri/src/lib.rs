@@ -13,7 +13,7 @@ use tauri::{AppHandle, Emitter, WebviewWindow, Wry};
 // Filtre Pandoc du PDF d'une pièce de théâtre.
 const THEATRE_FILTER: &str = include_str!("../resources/theatre.lua");
 
-const RESOURCES: [(&str, &[u8]); 21] = [
+const RESOURCES: [(&str, &[u8]); 23] = [
     ("reference.docx", include_bytes!("../resources/reference.docx")),
     ("reference.odt", include_bytes!("../resources/reference.odt")),
     (
@@ -71,6 +71,8 @@ const RESOURCES: [(&str, &[u8]); 21] = [
         "fonts/EBGaramond-BoldItalic.ttf",
         include_bytes!("../resources/fonts/EBGaramond-BoldItalic.ttf"),
     ),
+    ("epub-piece.css", include_bytes!("../resources/epub-piece.css")),
+    ("epub-scenario.css", include_bytes!("../resources/epub-scenario.css")),
 ];
 
 /// Copie les fichiers embarqués dans un dossier temporaire, où Pandoc peut les lire.
@@ -411,6 +413,61 @@ fn export_play_blocking(path: &Path, format: &str, markdown: &str, model: &str) 
         "pdf" => run_pandoc(&markdown, path, &play_pdf_args(model, &resources)?),
         other => Err(format!("Format d'export inconnu pour une pièce : {other}")),
     }
+}
+
+/// Ce que la page fournit pour l'EPUB d'une pièce ou d'un scénario : le
+/// titre, les auteurs, le sous-titre (« d'après… ») et s'il faut une page de
+/// titre (pas pour un scénario sans couverture).
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EpubMeta {
+    title: String,
+    authors: Vec<String>,
+    subtitle: Option<String>,
+    title_page: bool,
+}
+
+/// Exporte en EPUB une pièce ou un scénario, déjà traduits en Markdown de
+/// Pandoc à styles nommés : la feuille de style du format leur donne leur
+/// place, et ses polices sont incluses dans le fichier.
+fn export_epub_blocking(path: &Path, kind: &str, markdown: &str, meta: &EpubMeta) -> Result<(), String> {
+    let font = match kind {
+        "piece" => "EBGaramond",
+        "scenario" => "CourierPrime",
+        other => return Err(format!("Format inconnu pour l'EPUB : {other}")),
+    };
+    let resources = resources_dir()?;
+    let mut args = vec![
+        "--to=epub3".to_string(),
+        "--metadata".to_string(),
+        "lang=fr".to_string(),
+        "--metadata".to_string(),
+        format!("title={}", meta.title),
+        format!("--css={}", resources.join(format!("epub-{kind}.css")).display()),
+    ];
+    for author in &meta.authors {
+        args.push("--metadata".to_string());
+        args.push(format!("author={author}"));
+    }
+    if let Some(subtitle) = &meta.subtitle {
+        args.push("--metadata".to_string());
+        args.push(format!("subtitle={subtitle}"));
+    }
+    if !meta.title_page {
+        args.push("--epub-title-page=false".to_string());
+    }
+    for weight in ["Regular", "Italic", "Bold", "BoldItalic"] {
+        args.push(format!("--epub-embed-font={}", resources.join(format!("fonts/{font}-{weight}.ttf")).display()));
+    }
+    run_pandoc(&with_superscripts(markdown), path, &args)
+}
+
+#[tauri::command]
+async fn export_epub(path: String, kind: String, markdown: String, meta: EpubMeta) -> Result<(), String> {
+    // Comme export_document : hors du fil principal.
+    tauri::async_runtime::spawn_blocking(move || export_epub_blocking(Path::new(&path), &kind, &markdown, &meta))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -1013,6 +1070,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             export_document,
             export_play,
+            export_epub,
             import_document,
             export_cover,
             export_screenplay,
@@ -1463,5 +1521,60 @@ mod tests {
         if let Err(report) = epubcheck(&path) {
             panic!("EPUBCheck refuse roman.epub :\n{report}");
         }
+    }
+
+    /// Le texte de toutes les pages XHTML d'un EPUB, et la liste de ses fichiers.
+    fn epub_contents(path: &Path) -> (String, Vec<String>) {
+        let mut archive = zip::ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
+        let mut text = String::new();
+        let mut names = Vec::new();
+        for index in 0..archive.len() {
+            let mut file = archive.by_index(index).unwrap();
+            names.push(file.name().to_string());
+            if file.name().ends_with(".xhtml") {
+                std::io::Read::read_to_string(&mut file, &mut text).unwrap();
+            }
+        }
+        (text, names)
+    }
+
+    #[test]
+    #[ignore]
+    fn epub_piece_et_scenario_valides() {
+        let dir = epub_essais();
+        let bun = Path::new(&std::env::var("HOME").unwrap()).join(".bun/bin/bun");
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/essais-epub.ts");
+        let status = Command::new(bun).arg(script).arg(&dir).status().expect("Bun introuvable");
+        assert!(status.success(), "le script des essais a échoué");
+
+        let mut refused = Vec::new();
+        for name in ["antoine", "piece-neuve", "grand-ciel", "grand-ciel-couverture", "scenario-cas", "scenario-sans-scene"] {
+            let essai: serde_json::Value = serde_json::from_str(&fs::read_to_string(dir.join(format!("{name}.json"))).unwrap()).unwrap();
+            let meta: EpubMeta = serde_json::from_value(essai["meta"].clone()).unwrap();
+            let markdown = fs::read_to_string(dir.join(format!("{name}.md"))).unwrap();
+            let path = dir.join(format!("{name}.epub"));
+            if let Err(error) = export_epub_blocking(&path, essai["kind"].as_str().unwrap(), &markdown, &meta) {
+                refused.push(format!("{name} : export impossible : {error}"));
+                continue;
+            }
+            if let Err(report) = epubcheck(&path) {
+                refused.push(format!("{name} :\n{report}"));
+            }
+        }
+        assert!(refused.is_empty(), "EPUB refusés :\n{}", refused.join("\n\n"));
+
+        let (text, _) = epub_contents(&dir.join("grand-ciel-couverture.epub"));
+        assert!(text.contains("L’été : « tout » &amp; rien") || text.contains("L'été : « tout » &amp; rien"), "titre de la couverture absent");
+        assert!(text.contains("Élise Martin"), "auteur absent");
+        let (_, names) = epub_contents(&dir.join("grand-ciel.epub"));
+        assert!(!names.iter().any(|name| name.ends_with("title_page.xhtml")), "page de titre sans couverture");
+        let (text, _) = epub_contents(&dir.join("scenario-cas.epub"));
+        assert!(text.contains("&lt;non&gt;") && !text.contains("<non>"), "« <non> » doit rester du texte");
+        assert!(text.contains("<sup>er</sup>"), "l'ordinal doit rester en exposant");
+        // La liste des personnages porte son propre titre : Pandoc n'en ajoute
+        // pas au nom du fichier.
+        let (text, _) = epub_contents(&dir.join("antoine.epub"));
+        assert!(text.contains("<h1>Personnages</h1>"), "titre de la liste des personnages absent");
+        assert!(!text.contains("<h1 class=\"unnumbered\">"), "titre ajouté par Pandoc");
     }
 }

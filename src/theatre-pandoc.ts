@@ -95,7 +95,9 @@ export function playToPandoc(text: string, layout: PlayLayout): string {
 export function playToEpub(text: string): string {
   const escape = (line: string) => escapeLine(escapeInline(line));
   const blocks = playBlocks(text, "edition").map((block) => {
-    if (block.style === "Acte") return `# ${block.lines.map(escapeInline).join(" ")}`;
+    // La liste des personnages a son titre de premier niveau : sans lui,
+    // Pandoc en ajouterait un au nom du fichier devant elle.
+    if (block.style === "Acte" || block.style === "Personnages") return `# ${block.lines.map(escapeInline).join(" ")}`;
     if (block.style === "Scene") return `## ${block.lines.map(escapeInline).join(" ")}`;
     const separator = block.style === "Replique" ? "\\\n" : "\n";
     return `::: {custom-style="${block.style}"}\n${block.lines.map(escape).join(separator)}\n:::`;

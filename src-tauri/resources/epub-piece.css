@@ -1,0 +1,90 @@
+/* EPUB d'une pièce : l'allure de la mise en page « Édition ». Aucune couleur
+   n'est imposée, pour que la liseuse puisse passer en thème sombre. */
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("../fonts/EBGaramond-Regular.ttf");
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("../fonts/EBGaramond-Italic.ttf");
+  font-weight: normal;
+  font-style: italic;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("../fonts/EBGaramond-Bold.ttf");
+  font-weight: bold;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "EB Garamond";
+  src: url("../fonts/EBGaramond-BoldItalic.ttf");
+  font-weight: bold;
+  font-style: italic;
+}
+
+body {
+  font-family: "EB Garamond", serif;
+  line-height: 1.4;
+}
+
+/* Le titre que Pandoc ajoute au nom du livre devant un texte sans titre. */
+h1.unnumbered {
+  display: none;
+}
+
+h1,
+h2 {
+  text-align: center;
+  font-weight: bold;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+h1 {
+  font-size: 1.4em;
+  margin: 2em 0 1em;
+}
+
+h2 {
+  font-size: 1.15em;
+  margin: 1.5em 0 1em;
+}
+
+div[data-custom-style] p {
+  margin: 0;
+  text-indent: 0;
+}
+
+div[data-custom-style="Distribution"] {
+  margin: 0 0 0.4em;
+}
+
+/* Les noms en capitales de corps réduit : EB Garamond, telle que l'app la
+   fournit, n'a pas de vraies petites capitales. */
+div[data-custom-style="Personnage"],
+div[data-custom-style="Personnage"] p {
+  text-align: center;
+  text-transform: uppercase;
+  font-size: 0.85em;
+  letter-spacing: 0.05em;
+  margin: 1em 0 0.2em;
+  page-break-after: avoid;
+  break-after: avoid;
+}
+
+div[data-custom-style="Replique"],
+div[data-custom-style="Texte"] {
+  margin: 0 0 0.6em;
+}
+
+div[data-custom-style="Didascalie"] {
+  font-style: italic;
+  margin: 0.4em 0 0.6em 2em;
+}

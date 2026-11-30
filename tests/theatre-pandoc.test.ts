@@ -56,7 +56,7 @@ test("EPUB d'une pièce : actes et scènes en titres, le reste dans ses styles d
   assert.equal(
     playToEpub(PIECE),
     [
-      block("Personnages", "Personnages"),
+      "# Personnages",
       block("Distribution", "CLAIRE, sa sœur."),
       "# ACTE I",
       "## Scène 1",
