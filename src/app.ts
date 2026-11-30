@@ -2896,6 +2896,7 @@ settingsForm.addEventListener("change", () => {
   if (settings.reference !== previous.reference) corrector.setReference(settings.reference);
   else corrector.refresh();
   syncTypingMenu();
+  syncThemeMenu();
 });
 
 // Entrée dans le champ Taille valide la saisie sans fermer la boîte.
@@ -2946,6 +2947,36 @@ function toggleConsignes() {
 }
 
 syncConsignesMenu();
+
+// ---------------------------------------------------------------------------
+// Thème : choisi depuis le menu Affichage comme depuis les Paramètres
+// ---------------------------------------------------------------------------
+
+const THEMES = ["systeme", "clair", "sombre"] as const;
+const THEME_MESSAGES = {
+  systeme: "Le thème suit celui du système.",
+  clair: "Thème clair.",
+  sombre: "Thème sombre.",
+};
+
+// Une seule case cochée, celle du réglage retenu, y compris au lancement.
+function syncThemeMenu() {
+  for (const theme of THEMES) {
+    invoke("set_menu_item_checked", { id: `view-theme-${theme}`, checked: settings.theme === theme }).catch((error) => {
+      setStatus(`le menu Affichage n'a pas pu être mis à jour (${error})`, true);
+    });
+  }
+}
+
+function chooseTheme(theme: (typeof THEMES)[number]) {
+  settings = { ...settings, theme };
+  applySettings(settings);
+  saveSettings(settings);
+  syncThemeMenu();
+  setStatus(THEME_MESSAGES[theme]);
+}
+
+syncThemeMenu();
 
 // ---------------------------------------------------------------------------
 // Correction : case du menu, Dictionnaires…, remarque suivante ou précédente
@@ -3257,6 +3288,9 @@ const ACTIONS: Record<string, () => void> = {
   "view-board": () => show("board"),
   "view-fullscreen": toggleFullscreen,
   "view-consignes": toggleConsignes,
+  "view-theme-systeme": () => chooseTheme("systeme"),
+  "view-theme-clair": () => chooseTheme("clair"),
+  "view-theme-sombre": () => chooseTheme("sombre"),
   "correction-check": () => corrector.check(),
   "correction-next": () => goToNextRemark(1),
   "correction-previous": () => goToNextRemark(-1),
@@ -3291,6 +3325,7 @@ function runAction(id: string) {
     // Le menu a déjà basculé sa case : elle reprend l'état de l'app.
     if (id === "edit-nbsp") syncNbspMenu();
     if (id === "view-consignes") syncConsignesMenu();
+    if (id.startsWith("view-theme-")) syncThemeMenu();
     if (id === "correction-typing") syncTypingMenu();
     return;
   }

@@ -851,12 +851,26 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .enabled(false)
         .build(app)?;
 
+    // Thème : trois cases, une seule cochée ; la page les règle sur le réglage
+    // retenu au lancement et après chaque choix.
+    let theme_system = CheckMenuItemBuilder::with_id("view-theme-systeme", "Suivre le système")
+        .checked(true)
+        .build(app)?;
+    let theme_light = CheckMenuItemBuilder::with_id("view-theme-clair", "Clair").build(app)?;
+    let theme_dark = CheckMenuItemBuilder::with_id("view-theme-sombre", "Sombre").build(app)?;
+    let theme = SubmenuBuilder::new(app, "Thème clair/sombre")
+        .item(&theme_system)
+        .item(&theme_light)
+        .item(&theme_dark)
+        .build()?;
+
     let view = SubmenuBuilder::new(app, "Affichage")
         .item(&item("view-home", "Accueil", None)?)
         .item(&item("view-text", "Texte", None)?)
         .item(&item("view-board", "Cork board", None)?)
         .separator()
         .item(&item("view-fullscreen", "Plein écran", Some("F11"))?)
+        .item(&theme)
         .separator()
         .item(&consignes)
         .build()?;
@@ -951,11 +965,21 @@ fn set_menu_item_enabled(app: AppHandle, id: String, enabled: bool) -> Result<()
 #[tauri::command]
 fn set_menu_item_checked(app: AppHandle, id: String, checked: bool) -> Result<(), String> {
     let menu = app.menu().ok_or("Barre de menu introuvable")?;
+    let mut pending: Vec<tauri::menu::Submenu<tauri::Wry>> = Vec::new();
     for entry in menu.items().map_err(|e| e.to_string())? {
-        let Some(submenu) = entry.as_submenu() else { continue };
-        if let Some(found) = submenu.get(&id) {
-            if let Some(item) = found.as_check_menuitem() {
-                return item.set_checked(checked).map_err(|e| e.to_string());
+        if let Some(submenu) = entry.as_submenu() {
+            pending.push(submenu.clone());
+        }
+    }
+    // Les sous-menus imbriqués (Affichage > Thème) sont parcourus aussi.
+    while let Some(submenu) = pending.pop() {
+        for entry in submenu.items().map_err(|e| e.to_string())? {
+            if let Some(item) = entry.as_check_menuitem() {
+                if item.id().as_ref() == id {
+                    return item.set_checked(checked).map_err(|e| e.to_string());
+                }
+            } else if let Some(child) = entry.as_submenu() {
+                pending.push(child.clone());
             }
         }
     }
