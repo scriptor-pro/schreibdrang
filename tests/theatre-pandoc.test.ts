@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PLAY_STYLES, playModel, playToPandoc } from "../src/theatre-pandoc.ts";
+import { PLAY_STYLES, playModel, playToEpub, playToPandoc } from "../src/theatre-pandoc.ts";
 
 const PIECE = "PERSONNAGES\n\nCLAIRE, sa sœur.\n\n# ACTE I\n\n## Scène 1\n\n(Un salon.)\n\nCLAIRE\nTu rentres\ntard.\n(Elle rit.)\nEnfin.\n";
 
@@ -50,4 +50,32 @@ test("les styles nommés et les modèles", () => {
 
 test("un paragraphe de texte que rien ne reconnaît reste d'un seul tenant", () => {
   assert.ok(playToPandoc("Une note\nsur deux lignes.\n\n# ACTE I\n", "edition").startsWith(block("Texte", "Une note\nsur deux lignes.")));
+});
+
+test("EPUB d'une pièce : actes et scènes en titres, le reste dans ses styles d'édition", () => {
+  assert.equal(
+    playToEpub(PIECE),
+    [
+      block("Personnages", "Personnages"),
+      block("Distribution", "CLAIRE, sa sœur."),
+      "# ACTE I",
+      "## Scène 1",
+      block("Didascalie", "Un salon."),
+      block("Personnage", "CLAIRE"),
+      block("Replique", "Tu rentres\\\ntard."),
+      block("Didascalie", "Elle rit."),
+      block("Replique", "Enfin."),
+    ].join("\n\n") + "\n",
+  );
+});
+
+test("EPUB d'une pièce : un < ou un & reste du texte", () => {
+  const epub = playToEpub("# ACTE I\n\n## Scène 1\n\nCLAIRE\nIl crie <b>non</b> & s'en va.\n");
+  assert.ok(epub.includes("Il crie \\<b\\>non\\</b\\> \\& s'en va."));
+  assert.ok(!epub.includes("<b>"));
+});
+
+test("EPUB d'une pièce : une réplique qui ressemble à une liste reste une réplique", () => {
+  const epub = playToEpub("# ACTE I\n\n## Scène 1\n\nCLAIRE\n- Non.\n1. Oui.\n");
+  assert.ok(epub.includes(block("Replique", "\\- Non.\\\n1\\. Oui.")));
 });

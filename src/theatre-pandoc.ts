@@ -3,6 +3,7 @@
 // OpenDocument définissent ces styles ; le filtre theatre.lua les traduit pour
 // le PDF. Le texte de chaque élément est déjà celui de la mise en page.
 
+import { escapeInline, escapeLine } from "./pandoc-echappement.ts";
 import { classifyPlay } from "./theatre.ts";
 import type { PlayLine } from "./theatre.ts";
 
@@ -26,14 +27,6 @@ export const PLAY_STYLES = ["Acte", "Scene", "Personnages", "Distribution", "Per
 
 export function playModel(layout: PlayLayout, page: PlayPage): PlayModel {
   return layout === "manuscrit" ? "manuscrit" : page === "a5" ? "edition-a5" : "edition-a4";
-}
-
-// Une ligne qui ouvrirait un bloc de Markdown (titre, citation, liste, fin
-// de bloc) reste du texte.
-function escapeLine(text: string): string {
-  return text
-    .replace(/^(\s*)([#>+\-*]|:{3,})(?=\s|$)/, "$1\\$2")
-    .replace(/^(\s*\d+)([.)])(?=\s|$)/, "$1\\$2");
 }
 
 function shown(kind: PlayLine, line: string, layout: PlayLayout): string {
@@ -91,6 +84,21 @@ export function playToPandoc(text: string, layout: PlayLayout): string {
   const blocks = playBlocks(text, layout).map((block) => {
     const separator = block.style === "Replique" ? "\\\n" : "\n";
     return `::: {custom-style="${block.style}"}\n${block.lines.map(escapeLine).join(separator)}\n:::`;
+  });
+  return blocks.join("\n\n") + "\n";
+}
+
+// Une pièce pour l'EPUB : la mise en page de l'édition, mais les actes et les
+// scènes deviennent de vrais titres, pour la table des matières et pour que
+// chaque acte forme un fichier (une nouvelle page à la liseuse). Le texte de
+// l'auteur est échappé en entier : un « < » ou un « & » reste du texte.
+export function playToEpub(text: string): string {
+  const escape = (line: string) => escapeLine(escapeInline(line));
+  const blocks = playBlocks(text, "edition").map((block) => {
+    if (block.style === "Acte") return `# ${block.lines.map(escapeInline).join(" ")}`;
+    if (block.style === "Scene") return `## ${block.lines.map(escapeInline).join(" ")}`;
+    const separator = block.style === "Replique" ? "\\\n" : "\n";
+    return `::: {custom-style="${block.style}"}\n${block.lines.map(escape).join(separator)}\n:::`;
   });
   return blocks.join("\n\n") + "\n";
 }
