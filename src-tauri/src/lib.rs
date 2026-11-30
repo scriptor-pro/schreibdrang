@@ -1415,4 +1415,42 @@ mod tests {
         assert!(fs::read(dir.join("texte.pdf")).unwrap().starts_with(b"%PDF"));
         fs::remove_dir_all(&dir).unwrap();
     }
+
+    // --- EPUB : contrôle par EPUBCheck (outil de développement, Java) ---
+    // Ces tests sont ignorés par défaut : ils demandent Pandoc et EPUBCheck.
+    // cargo test -- --ignored epub
+
+    fn epub_essais() -> PathBuf {
+        let dir = std::env::temp_dir().join("schreibdrang-epub-essais");
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn epub_source(name: &str) -> String {
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../tests/epub").join(name)).unwrap()
+    }
+
+    /// Passe un EPUB à EPUBCheck : ni erreur ni avertissement.
+    fn epubcheck(path: &Path) -> Result<(), String> {
+        let output = Command::new("epubcheck")
+            .arg(path)
+            .output()
+            .map_err(|e| format!("EPUBCheck introuvable ({e})"))?;
+        let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        if output.status.success() && !text.contains("ERROR") && !text.contains("WARNING") {
+            Ok(())
+        } else {
+            Err(text)
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn epub_roman_valide() {
+        let path = epub_essais().join("roman.epub");
+        export(&path, "epub", &epub_source("roman.md"), None).unwrap();
+        if let Err(report) = epubcheck(&path) {
+            panic!("EPUBCheck refuse roman.epub :\n{report}");
+        }
+    }
 }
