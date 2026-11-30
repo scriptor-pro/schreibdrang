@@ -8,7 +8,7 @@ Ce dépôt contient le **prototype** : une version de travail qui sert à valide
 
 ## État du prototype
 
-Version 0.0.43, testée uniquement sous Debian 12 (XFCE, X11). Des paquets pour Windows et macOS sont publiés, mais ils n'ont pas encore été essayés sur ces systèmes.
+Version 0.0.44, testée uniquement sous Debian 12 et 13 (XFCE, X11). Des paquets pour Windows et macOS sont publiés, mais ils n'ont pas encore été essayés sur ces systèmes.
 
 Ce qui fonctionne :
 
@@ -22,7 +22,7 @@ Ce qui fonctionne :
 - **Format page blanche** : un texte libre, d'un seul tenant, sans cork board, compté en feuillets de 1 500 signes : le pied de page donne le feuillet du curseur et le total, un repère numéroté marque chaque feuillet dans le texte. Fichier > Mise en page… règle son interligne et ses quatre marges, retenus pour chaque fichier, visibles à l'écran sur une feuille A4 et repris par les exports PDF, Word et OpenDocument. 
 - **Cork board** : les scènes en fiches sur un fond en liège, à réordonner à la souris ou au clavier, d'un chapitre à l'autre.
 - **Fichiers** : nouveau, ouvrir, enregistrer, enregistrer sous, et la liste des cinq derniers textes sur l'écran d'accueil.
-- **Export** en PDF, Word (.docx), OpenDocument (.odt), RTF, EPUB, Markdown et texte brut. Le RTF est écrit par l'app elle-même, dans tous les formats (une pièce dans sa mise en page, un scénario ligne pour ligne comme son PDF) : il ne demande ni Pandoc ni XeLaTeX.
+- **Export** en PDF, Word (.docx), OpenDocument (.odt), RTF, EPUB, Markdown et texte brut. L'EPUB vaut pour tous les formats : une pièce y prend l'allure de l'édition, un scénario garde sa mise en page (colonne de dialogue, transitions à droite), avec leurs polices incluses. Le RTF est écrit par l'app elle-même, dans tous les formats (une pièce dans sa mise en page, un scénario ligne pour ligne comme son PDF) : il ne demande ni Pandoc ni XeLaTeX.
 - **Chercher et remplacer** dans le texte, avec respect de la casse, mot entier et expression régulière.
 - **Page de couverture d'un scénario**, en PDF : titre, un ou plusieurs auteurs avec leurs coordonnées, agent en option.
 - **Correction** par Grammalecte, sur l'ordinateur et sans connexion : Correction > Vérifier (F7) relit la sélection ou tout le texte, en commençant par le passage affiché ; en option, le paragraphe en cours est relu pendant la frappe. Les remarques de grammaire, d'orthographe et de typographie sont soulignées en outremer, et une bulle propose les suggestions, Ignorer, Ignorer cette règle et l'ajout au dictionnaire du texte ou au dictionnaire personnel. F8 et Maj+F8 passent d'une remarque à l'autre. Correction > Utiliser l'apostrophe typographique remplace en une fois toutes les apostrophes droites du texte. Correction > Mettre en forme les nombres ordinaux écrit « 1er », « XIXe » en « 1ᵉʳ », « XIXᵉ », que les exports mettent en exposant.
@@ -116,6 +116,12 @@ npx tsc --noEmit                  # types
 python3 scripts/check-identite.py # identité visuelle
 ```
 
+L'EPUB se contrôle avec [EPUBCheck](https://www.w3.org/publishing/epubcheck/) (paquet Debian `epubcheck`), Pandoc et [Bun](https://bun.sh/) : le test suivant exporte un roman, deux pièces et quatre scénarios d'essai (`tests/epub/`) et les passe à EPUBCheck.
+
+```bash
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored epub
+```
+
 Le dernier script vérifie que la feuille de style respecte l'identité visuelle : couleurs de la palette aux valeurs exactes, contrastes d'au moins 4,5, aucun arrondi, aucune ombre, aucune animation, aucun texte sous 13 px, aucune ressource chargée depuis le réseau.
 
 ## Organisation du code
@@ -150,6 +156,9 @@ Le dernier script vérifie que la feuille de style respecte l'identité visuelle
 | `src/fiches-editeur.ts` | noms soulignés, double-clic, autocomplétion et protection de la liste dans l'éditeur |
 | `src/fiches-panneau.ts` | panneau des personnages |
 | `src/theatre*.ts` | format théâtre : nature des lignes, renumérotation, saisie, éditeur, traduction pour Pandoc, choix d'export retenus |
+| `src/scenario-pandoc.ts`, `src/pandoc-echappement.ts` | traduction d'un scénario pour l'EPUB ; échappement du texte pour Pandoc |
+| `src-tauri/resources/epub-*.css` | feuilles de style de l'EPUB d'une pièce et d'un scénario |
+| `scripts/essais-epub.ts` | prépare le jeu d'essai du contrôle EPUBCheck |
 | `scripts/make-theatre-models.py` | fabrique les modèles Word et OpenDocument des trois mises en page d'une pièce |
 | `src-tauri/resources/theatre.lua` | filtre Pandoc du PDF d'une pièce |
 | `scripts/fetch-grammalecte.py` | télécharge Grammalecte et vérifie son empreinte |
