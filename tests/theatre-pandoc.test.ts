@@ -79,3 +79,8 @@ test("EPUB d'une pièce : une réplique qui ressemble à une liste reste une ré
   const epub = playToEpub("# ACTE I\n\n## Scène 1\n\nCLAIRE\n- Non.\n1. Oui.\n");
   assert.ok(epub.includes(block("Replique", "\\- Non.\\\n1\\. Oui.")));
 });
+
+test("EPUB d'une pièce : une ligne de = dans une réplique n'en fait pas un titre", () => {
+  const epub = playToEpub("# ACTE I\n\n## Scène 1\n\nANTOINE\nJe pars\n=\n");
+  assert.ok(epub.includes(block("Replique", "Je pars\\\n\\=")));
+});
