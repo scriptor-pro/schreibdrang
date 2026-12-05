@@ -726,6 +726,39 @@ body.whole-screen #home {
   width: min(30rem, 92vw);
 }
 
+/* Largeur fixe. Pour une pièce, les formats et la mise en page côte à côte,
+   pour que la fenêtre tienne en hauteur dans l'écran. */
+#export-dialog {
+  width: min(32rem, 92vw);
+}
+
+#export-dialog:has(#export-play:not([hidden])) {
+  width: min(56rem, 94vw);
+}
+
+.export-colonnes:has(#export-play:not([hidden])) {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Mise en page de la pièce estompée pour l'EPUB, comme la page derrière une
+   boîte ouverte (35 %) : sans objet, mais à sa place. Le cadre s'estompe aussi ;
+   seule la phrase qui l'explique reste nette. */
+#export-play:disabled {
+  border-color: color-mix(in srgb, var(--ink) 35%, var(--bg));
+}
+
+#export-play:disabled > :not(#export-play-epub) {
+  opacity: 0.35;
+}
+
+#export-play-epub {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
 #layout-dialog .field {
   margin-bottom: 1rem;
 }

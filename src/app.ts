@@ -2448,10 +2448,14 @@ btnExport.addEventListener("click", () => {
 });
 
 // La mise en page d'une pièce n'a pas de sens pour l'EPUB, qui a une seule
-// allure et pas de format de page : son choix est masqué quand l'EPUB est coché.
+// allure et pas de format de page : son choix est grisé quand l'EPUB est coché,
+// et la fenêtre ne change pas de taille. L'EPUB ne lit ni ne retient ce choix.
+const exportPlayEpub = document.querySelector<HTMLParagraphElement>("#export-play-epub")!;
 function syncExportPlay() {
   const format = new FormData(exportDialog.querySelector("form")!).get("format");
-  exportPlay.hidden = currentFormat !== "theatre" || format === "epub";
+  exportPlay.hidden = currentFormat !== "theatre";
+  exportPlay.disabled = format === "epub";
+  exportPlayEpub.hidden = format !== "epub";
 }
 
 for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="format"]')) radio.addEventListener("change", syncExportPlay);
