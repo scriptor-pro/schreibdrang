@@ -58,6 +58,8 @@ sudo apt install pandoc texlive-xetex texlive-latex-extra texlive-lang-french lm
 
 Environ 300 Mo. `lmodern` et `texlive-fonts-recommended` doivent être nommés : sans eux, l'export PDF échoue (« `lmodern.sty` not found », police `pzdr` introuvable) quand `apt` est réglé pour ne pas installer les paquets recommandés.
 
+`texlive-lang-french` apporte la césure française. Sans lui, l'export PDF réussit quand même, mais sans aucune coupure de mot : les lignes justifiées s'espacent mal ou débordent dans la marge.
+
 Pandoc 3.0 ou plus récent est nécessaire pour l'EPUB d'une pièce ou d'un scénario. Debian 13 et Ubuntu 24.04 l'ont ; Debian 12 et Ubuntu 22.04 fournissent une version plus ancienne : prendre alors le paquet `.deb` de [pandoc.org](https://pandoc.org/installing.html).
 
 ## Vérifier l'installation

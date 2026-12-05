@@ -84,7 +84,7 @@ Pour les exports, installer Pandoc et XeLaTeX. Sous Debian :
 sudo apt install pandoc texlive-xetex texlive-latex-extra texlive-lang-french lmodern texlive-fonts-recommended
 ```
 
-`lmodern` et `texlive-fonts-recommended` ne sont que recommandés par ces paquets : les nommer évite un export PDF en échec (« `lmodern.sty` not found », police `pzdr` introuvable) quand `apt` est réglé pour ne pas installer les paquets recommandés.
+`lmodern` et `texlive-fonts-recommended` ne sont que recommandés par ces paquets : les nommer évite un export PDF en échec (« `lmodern.sty` not found », police `pzdr` introuvable) quand `apt` est réglé pour ne pas installer les paquets recommandés. `texlive-lang-french` apporte la césure française : sans lui, le PDF n'a aucune coupure de mot, et les lignes justifiées s'espacent mal ou débordent.
 
 Pour compiler le prototype soi-même, voir [Prérequis](#prérequis) et [Compiler et lancer](#compiler-et-lancer) ci-dessous.
 
