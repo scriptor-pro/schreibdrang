@@ -19,7 +19,7 @@ export function renderRecents(recents: Recent[]) {
       const serieDir = recent.serie ? parts.pop() : undefined; // on montre le parent du dossier de la série
       name.textContent = recent.serie ? (recent.title ?? serieDir ?? file) : file;
       const folder = document.createElement("small");
-      folder.textContent = `${recent.serie ? `Série ${recent.serie}` : `Format ${FORMAT_NAMES[recent.format]}`}, ${parts.join("/") || "/"}`;
+      folder.textContent = `${recent.serie ? `Série ${recent.serie === "scenario" ? "scénario" : "feuilleton"}` : `Format ${FORMAT_NAMES[recent.format]}`}, ${parts.join("/") || "/"}`;
       const time = document.createElement("time");
       time.dateTime = recent.date;
       time.textContent = dateFormat.format(new Date(recent.date));

@@ -848,6 +848,7 @@ fn create_series(parent: String, name: String, files: Vec<SeriesFile>) -> Result
     Ok(dir.join("serie.json").display().to_string())
 }
 
+// Doit rester une commande synchrone : Tauri exécute les commandes synchrones l'une après l'autre, ce qui évite que deux écritures du même fichier se disputent son « .tmp » fixe.
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
     // Écriture dans un fichier voisin, puis renommage : une panne en cours

@@ -289,7 +289,6 @@ let currentSeries: { serie: Serie; dir: string; index: number } | undefined;
 let coverTitle = "";
 let coverSource = "";
 // Dans une série : la ligne « Épisode 3 : … » de la page de titre.
-let coverSubtitle = "";
 
 const formatEl = document.querySelector<HTMLSpanElement>("#format")!;
 
@@ -1751,6 +1750,11 @@ async function loadFiches(path: string | undefined) {
 
 // Écrit les fiches à côté du texte ; une erreur ne défait pas l'enregistrement du texte.
 // Renvoie false si les fiches n'ont pas été écrites alors qu'elles devaient l'être.
+// La ligne « Épisode N : … » de la page de titre, calculée à l'usage : le titre de l'épisode ouvert peut changer.
+function currentCoverSubtitle(): string {
+  return currentSeries ? episodeHeading(currentSeries.serie, currentSeries.index) : "";
+}
+
 async function writeFiches(path: string): Promise<boolean> {
   // Enregistré sous un autre nom : le fichier illisible reste où il est, et
   // les fiches sont rétablies pour le nouveau texte.
@@ -1758,7 +1762,10 @@ async function writeFiches(path: string): Promise<boolean> {
     fichesBlocked = false;
     refreshPeopleMenu();
   }
-  if (fichesBlocked) return false;
+  if (fichesBlocked) {
+    setStatus(`les fiches sont désactivées : le fichier ${blockedSidecar} n'a pas pu être lu, les fiches de ce texte ne sont pas enregistrées`, true);
+    return false;
+  }
   const file = currentFiches;
   if (!fichesToWrite && file.personnages.length === 0 && file.ecartes.length === 0 && file.listeTenue === null) return true;
   const sidecar = fichesPath(path);
@@ -2313,7 +2320,6 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
   setFormat(format);
   ({ title: coverTitle, source: coverSource } = loadCover(path));
   // Dans une série, la page de titre est celle de la série : son titre, puis l'épisode.
-  coverSubtitle = series ? episodeHeading(series.serie, series.index) : "";
   if (series) coverTitle = series.serie.title;
   show("text");
   view.setState(createState(text));
@@ -2782,14 +2788,14 @@ function exportMetaTitle(): string {
 function fountainExport(): { text: string; titled: boolean } {
   const text = upperCaseSceneHeadings(view.state.doc.toString());
   if (hasTitlePage(text)) return { text, titled: true };
-  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: coverSubtitle };
+  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: currentCoverSubtitle() };
   if (missingFields(cover).length) return { text, titled: false };
   return { text: `${titlePage(cover)}\n${text}`, titled: true };
 }
 
 // La couverture, si elle est complète : elle sert de page de titre au PDF.
 function completeCover(): Cover | undefined {
-  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: coverSubtitle };
+  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: currentCoverSubtitle() };
   return missingFields(cover).length ? undefined : cover;
 }
 
@@ -3656,7 +3662,7 @@ coverDialog.addEventListener("close", async () => {
   coverSource = cover.source;
   saveCover(cover, currentPath);
   // La couverture d'un épisode porte sa ligne « Épisode… », sans l'enregistrer.
-  if (currentSeries) cover.subtitle = coverSubtitle;
+  if (currentSeries) cover.subtitle = currentCoverSubtitle();
   const path = await save({
     title: "Créer la page de couverture",
     defaultPath: "couverture.pdf",
