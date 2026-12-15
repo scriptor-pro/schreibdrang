@@ -54,6 +54,7 @@ import { ordinalChanges, ordinalsMessage } from "./ordinaux";
 import { NEW_PLAY, classifyPlay, parsePlay, playPosition, renumberChanges, renumberMessage, renumberOutline, sceneOffset } from "./theatre";
 import { playLanguage, theatreExtension } from "./theatre-editeur";
 import { playModel, playToEpub, playToPandoc } from "./theatre-pandoc";
+import { readingTime } from "./lecture";
 import { screenplayToEpub } from "./scenario-pandoc";
 import { fdxToFountain, readFdx, screenplayToFdx } from "./fdx";
 import type { PlayLayout, PlayPage } from "./theatre-pandoc";
@@ -188,6 +189,9 @@ function scheduleCounts(view: EditorView) {
     const text = view.state.doc.toString();
     const words = text.match(/\S+/g)?.length ?? 0;
     let counts = `${fmt.format(text.length)} caractères, ${fmt.format(words)} mots`;
+    // Prose seule : roman, nouvelle et vanilla, hors série.
+    const prose = currentFormat === "roman" || currentFormat === "nouvelle" || currentFormat === "vanilla";
+    if (prose && !currentSeries && words > 0) counts += `, ${readingTime(words)}`;
     // Scénario : la page où se trouve le curseur, et le nombre de pages.
     const layout = view.state.field(screenplayLayout, false);
     if (layout) {
