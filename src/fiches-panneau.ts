@@ -29,6 +29,9 @@ export interface PanelHost {
   renamePlan(sheet: Sheet, oldName: string, newName: string): { count: number; shared: boolean };
   // Fait le remplacement, en une seule modification du texte ; rend le nombre.
   rename(sheet: Sheet, oldName: string, newName: string): number;
+  // Rien à remplacer dans le texte ouvert (absent ou nom partagé) : l'app peut
+  // encore le proposer ailleurs (les autres épisodes d'une série).
+  renameElsewhere(sheet: Sheet, oldName: string, newName: string): void;
   // La fiche affichée change (undefined : aucune), pour surligner ses noms.
   shown(id: string | undefined): void;
   closed(): void;
@@ -155,10 +158,16 @@ export function createPanel(root: HTMLElement, host: PanelHost): Panel {
       input.addEventListener("change", () => {
         const origin = renamed.get(key) ?? atFocus;
         const now = input.value.trim();
-        if (!origin || !now || origin === now) renamed.delete(key);
-        else renamed.set(key, origin);
+        const changed = origin !== "" && now !== "" && origin !== now;
+        if (changed) renamed.set(key, origin);
+        else renamed.delete(key);
         renameDone = "";
         fillRename(sheet);
+        // Ici, une fois par nom validé, et non dans fillRename, refait à chaque rendu.
+        if (changed) {
+          const plan = host.renamePlan(sheet, origin, now);
+          if (plan.shared || plan.count === 0) host.renameElsewhere(sheet, origin, now);
+        }
       });
     }
     return el("div", { class: "people-field" }, el("label", { for: id }, label), input);

@@ -1348,6 +1348,9 @@ const panel = createPanel(peopleRoot, {
     if (currentSeries) void offerRenameAcross(sheet, oldName, newName);
     return plan.changes.length;
   },
+  renameElsewhere(sheet, oldName, newName) {
+    if (currentSeries) void offerRenameAcross(sheet, oldName, newName);
+  },
   goTo(pos) {
     view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: "center" }) });
     view.focus();
@@ -1396,8 +1399,14 @@ async function offerRenameAcross(sheet: Sheet, oldName: string, newName: string)
   // Une autre série ouverte, ou une autre boîte, pendant la lecture : on ne propose rien.
   if (currentSeries !== series || document.querySelector("dialog[open]")) return;
   const files = renameAcross(texts.filter(Boolean), oldName, newName, others, settings.apostrophe ? "’" : "'");
-  if (unread.length) setStatus(`le nom n'a pas été remplacé dans ${unread.join(", ")} : lecture impossible`, true);
-  if (files.length === 0) return;
+  // Rien à proposer : seul un échec de lecture mérite d'être signalé.
+  if (files.length === 0) {
+    if (unread.length) setStatus(`le nom n'a pas été remplacé dans ${unread.join(", ")} : lecture impossible`, true);
+    return;
+  }
+  const unreadLine = renameDialog.querySelector<HTMLElement>("#rename-unread")!;
+  unreadLine.hidden = unread.length === 0;
+  unreadLine.textContent = `Non lus, donc laissés tels quels : ${unread.join(", ")}.`;
   const heading = (file: string) => episodeHeading(series.serie, series.serie.episodes.findIndex((e) => e.file === file));
   renameDialog.querySelector("#rename-title")!.textContent = `Remplacer aussi ${oldName.trim()} par ${newName.trim()} dans les autres épisodes ?`;
   renameDialog.querySelector("#rename-episodes")!.replaceChildren(
@@ -1414,7 +1423,8 @@ async function offerRenameAcross(sheet: Sheet, oldName: string, newName: string)
       }
     }
     const done = files.length - failed.length;
-    if (failed.length) setStatus(`le nom n'a pas pu être remplacé dans ${failed.join(", ")} (remplacé dans ${done} épisode${done > 1 ? "s" : ""})`, true);
+    const left = [...unread, ...failed];
+    if (left.length) setStatus(`le nom n'a pas pu être remplacé dans ${left.join(", ")} (remplacé dans ${done} épisode${done > 1 ? "s" : ""})`, true);
     else setStatus(`Remplacé dans ${done} épisode${done > 1 ? "s" : ""}`);
   };
   renameDialog.returnValue = "cancel";
