@@ -173,11 +173,10 @@ function buildText(targetWords: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Pied de page : compteurs et latence de frappe
+// Pied de page : compteurs
 // ---------------------------------------------------------------------------
 
 const countsEl = document.querySelector<HTMLSpanElement>("#counts")!;
-const latencyEl = document.querySelector<HTMLSpanElement>("#latency")!;
 
 const fmt = new Intl.NumberFormat("fr-FR");
 
@@ -211,23 +210,6 @@ function scheduleCounts(view: EditorView) {
     }
     countsEl.textContent = counts;
   }, 400);
-}
-
-// Temps écoulé entre l'appui sur une touche et l'affichage qui suit la modification.
-const samples: number[] = [];
-let keyTime = 0;
-
-function recordLatency() {
-  if (!keyTime) return;
-  const start = keyTime;
-  keyTime = 0;
-  requestAnimationFrame(() => {
-    samples.push(performance.now() - start);
-    if (samples.length > 50) samples.shift();
-    const avg = samples.reduce((a, b) => a + b, 0) / samples.length;
-    const max = Math.max(...samples);
-    latencyEl.textContent = `Latence de frappe : moy. ${avg.toFixed(1)} ms, max ${max.toFixed(0)} ms (50 dernières touches)`;
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1300,16 +1282,9 @@ function createState(doc: string): EditorState {
       peopleMargin,
       peopleWatcher,
       EditorView.contentAttributes.of({ spellcheck: "false", lang: "fr" }),
-      EditorView.domEventHandlers({
-        keydown() {
-          keyTime = performance.now();
-          return false;
-        },
-      }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           if (!dirty) setDirty(true);
-          recordLatency();
           scheduleCounts(update.view);
           corrector.typed();
         } else if (update.selectionSet && (currentFormat === "scenario" || currentFormat === "vanilla" || currentFormat === "theatre")) {
@@ -2364,9 +2339,6 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
   lastPeopleLine = -1;
   void loadFiches(path);
   setDirty(false);
-  samples.length = 0;
-  keyTime = 0;
-  latencyEl.textContent = "Latence de frappe : —";
   scheduleCounts(view);
   view.focus();
 }

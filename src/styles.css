@@ -288,7 +288,7 @@ body {
 
 /* Sur l'accueil, tant qu'il n'y a aucun texte, format, nom de fichier et
    compteurs ne décriraient rien : ils sont masqués. */
-body.sans-texte :is(#format, #filename, #counts, #latency) {
+body.sans-texte :is(#format, #filename, #counts) {
   display: none;
 }
 
