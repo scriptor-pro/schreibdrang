@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   adjacentEpisode, openableEpisode, dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
-  newSerie, normalizeSerie, renameAcross, serializeSerie,
+  newSerie, normalizeSerie, renameAcross, serializeSerie, BIBLE, bibleTemplate,
 } from "../src/serie.ts";
 import { emptySheet } from "../src/fiches.ts";
 
@@ -132,4 +132,18 @@ test("renameAcross ne renvoie que les épisodes où le nom change", () => {
 test("renameAcross omet un épisode où le nom est aussi celui d'une autre fiche", () => {
   const other = { ...emptySheet("b", 0), firstName: "Antoine" };
   assert.deepEqual(renameAcross([{ file: "episode-01.md", text: "Antoine entre." }], "Antoine", "Gaston", [other], "’"), []);
+});
+
+test("bibleTemplate : huit rubriques, un titre par épisode", () => {
+  const s = newSerie("Le Santo", "feuilleton", 2, "", 52);
+  s.episodes[1].title = "La procession";
+  const md = bibleTemplate(s);
+  assert.equal(md.match(/^## /gm)?.length, 8);
+  assert.match(md, /^## Le ton de la série$/m);
+  assert.match(md, /^### Épisode 1$/m);
+  assert.match(md, /^### Épisode 2 : La procession$/m);
+  assert.ok(md.indexOf("### Épisode 2") < md.indexOf("## Les règles"));
+  assert.equal(episodeHeading(s, BIBLE), "Bible");
+  assert.equal(adjacentEpisode(s, BIBLE, 1), 0);
+  assert.equal(adjacentEpisode(s, BIBLE, -1), undefined);
 });

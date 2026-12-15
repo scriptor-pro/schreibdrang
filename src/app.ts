@@ -82,7 +82,7 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, exportTitle, folderName, newSerie, normalizeSerie, renameAcross, serializeSerie } from "./serie";
+import { BIBLE, BIBLE_FILE, bibleTemplate, DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, exportTitle, folderName, newSerie, normalizeSerie, renameAcross, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 import { renderSeriesPanel } from "./serie-panneau";
@@ -2502,7 +2502,7 @@ function syncSeriesButton() {
 function refreshSeries() {
   btnSeries.hidden = !currentSeries;
   setSeriesPanel(!seriesRoot.hidden);
-  for (const id of ["series-panel", "series-next", "series-previous", "series-cover"]) {
+  for (const id of ["series-panel", "series-bible", "series-next", "series-previous", "series-cover"]) {
     const enabled = currentSeries !== undefined && (id !== "series-cover" || currentSeries.serie.forme === "scenario");
     invoke("set_menu_item_enabled", { id, enabled }).catch((error) => setStatus(`le menu Série n'a pas pu être mis à jour (${error})`, true));
   }
@@ -2528,24 +2528,42 @@ seriesRoot.addEventListener("keydown", (event) => {
   view.focus();
 });
 
-// Ouvre un autre épisode de la série, après avoir enregistré celui-ci sans
-// rien demander. Si l'enregistrement ou la lecture échoue, on reste où l'on est.
+// Ouvre un autre épisode de la série, ou sa bible (index BIBLE), après avoir
+// enregistré celui-ci sans rien demander. Si l'enregistrement ou la lecture
+// échoue, on reste où l'on est.
 async function switchEpisode(index: number): Promise<void> {
   const series = currentSeries;
-  if (!series || index === series.index || !series.serie.episodes[index]) return;
+  const bible = index === BIBLE;
+  if (!series || index === series.index || (!bible && !series.serie.episodes[index])) return;
   if (dirty && !(await saveDocument())) return;
   if (currentSeries !== series) return;
-  const path = series.dir + series.serie.episodes[index].file;
+  const path = series.dir + (bible ? BIBLE_FILE : series.serie.episodes[index].file);
   const fromPanel = seriesRoot.contains(document.activeElement);
   let text: string;
   try {
     text = await invoke<string>("read_text_file", { path });
   } catch {
-    missingEpisodes.add(index);
-    renderSeries();
-    if (fromPanel) seriesRoot.querySelectorAll<HTMLElement>(".series-episode")[index]?.focus();
-    setStatus(`l'épisode ${index + 1} est introuvable (${path}) : il n'a pas été recréé`, true);
-    return;
+    if (bible) {
+      // Première ouverture : la bible est créée avec ses rubriques. Un fichier
+      // existant mais illisible n'est jamais écrasé.
+      if (await invoke<number | null>("file_modified", { path }).catch(() => null) !== null) {
+        setStatus(`la bible n'a pas pu être lue (${path})`, true);
+        return;
+      }
+      text = bibleTemplate(series.serie);
+      try {
+        await invoke("write_text_file", { path, contents: text });
+      } catch (error) {
+        setStatus(`la bible n'a pas pu être créée (${error})`, true);
+        return;
+      }
+    } else {
+      missingEpisodes.add(index);
+      renderSeries();
+      if (fromPanel) seriesRoot.querySelectorAll<HTMLElement>(".series-episode")[index]?.focus();
+      setStatus(`l'épisode ${index + 1} est introuvable (${path}) : il n'a pas été recréé`, true);
+      return;
+    }
   }
   // Une frappe pendant l'enregistrement ou la lecture : on reste, pour ne pas la perdre.
   if (currentSeries !== series) return;
@@ -2554,8 +2572,10 @@ async function switchEpisode(index: number): Promise<void> {
     return;
   }
   missingEpisodes.delete(index);
-  loadDocument(text, path, episodeFormat(series.serie.forme), { model: series.serie.model, target: series.serie.target }, { ...series, index });
-  series.serie.last = index;
+  if (bible) loadDocument(text, path, "nouvelle", undefined, { ...series, index });
+  else loadDocument(text, path, episodeFormat(series.serie.forme), { model: series.serie.model, target: series.serie.target }, { ...series, index });
+  // La série se rouvre sur un épisode, jamais sur sa bible.
+  if (!bible) series.serie.last = index;
   setStatus(`Ouvert : ${path}`);
   if (fromPanel) seriesRoot.querySelectorAll<HTMLElement>(".series-episode")[index]?.focus();
   await writeSerie();
@@ -2639,7 +2659,7 @@ async function writeDocument(path: string): Promise<boolean> {
     // retient l'épisode enregistré : elle se rouvrira sur lui.
     const fiches = await writeFiches(path);
     if (!currentSeries) return fiches;
-    currentSeries.serie.last = currentSeries.index;
+    if (currentSeries.index !== BIBLE) currentSeries.serie.last = currentSeries.index;
     return (await writeSerie()) && fiches;
   } catch (error) {
     setStatus(`l'enregistrement a échoué (${error})`, true);
@@ -3763,6 +3783,7 @@ const ACTIONS: Record<string, () => void> = {
   "correction-dictionaries": openDictionaries,
   "scenario-cover": openCover,
   "series-panel": toggleSeriesPanel,
+  "series-bible": () => void switchEpisode(BIBLE),
   "series-next": () => stepEpisode(1),
   "series-previous": () => stepEpisode(-1),
   "series-cover": openCover,

@@ -1000,6 +1000,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     // Inactives au lancement aussi : la page les active quand une série est ouverte.
     let series = SubmenuBuilder::new(app, "Série")
         .item(&people_item("series-panel", "Panneau de la série", Some("CmdOrCtrl+Shift+E"))?)
+        .item(&people_item("series-bible", "Bible", None)?)
         .item(&people_item("series-next", "Épisode suivant", Some("CmdOrCtrl+Alt+PageDown"))?)
         .item(&people_item("series-previous", "Épisode précédent", Some("CmdOrCtrl+Alt+PageUp"))?)
         .separator()

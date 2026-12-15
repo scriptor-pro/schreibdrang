@@ -73,7 +73,23 @@ export function episodeFormat(forme: Forme): "scenario" | "nouvelle" {
   return forme === "scenario" ? "scenario" : "nouvelle";
 }
 
+// La bible occupe le rang BIBLE dans la série ouverte : ce n'est pas un épisode.
+export const BIBLE = -1;
+export const BIBLE_FILE = "bible.md";
+
+// shortcut: bible en texte libre seulement, sans conseils ; la version 3 (a-faire.md, section 8) ajoute le mode questions.
+export function bibleTemplate(serie: Serie): string {
+  const episodes = serie.episodes.map((_, i) => `### ${episodeHeading(serie, i)}\n`).join("\n");
+  return [
+    `# ${serie.title} : bible`, "",
+    "## Pitch", "", "## L'histoire de la saison", "", "## Le monde de la série", "", "## Le ton de la série", "",
+    "## Les personnages", "", "Les fiches sont dans le menu Personnages.", "",
+    "## Les arches", "", "## Les épisodes", "", episodes, "## Les règles de la série", "",
+  ].join("\n");
+}
+
 export function episodeHeading(serie: Serie, index: number): string {
+  if (index === BIBLE) return "Bible";
   const title = serie.episodes[index]?.title ?? "";
   return `Épisode ${index + 1}` + (title ? ` : ${title}` : "");
 }
