@@ -1,6 +1,8 @@
 // Textes récents, du plus récent au plus ancien, conservés dans le stockage
 // local. Ce module n'accède à la page que dans loadRecents et saveRecents.
 
+import type { Forme } from "./serie";
+
 // Formats de texte disponibles dans le prototype.
 export type Format = "roman" | "nouvelle" | "vanilla" | "scenario" | "theatre";
 
@@ -12,14 +14,22 @@ export interface Recent {
   date: string;
   // Le fichier lui-même ne dit pas son format : il est retenu ici.
   format: Format;
+  // Entrée de série : path est alors celui de serie.json, format celui des épisodes.
+  serie?: Forme;
+  title?: string;
 }
 
 export const MAX_RECENTS = 5;
 
 const KEY = "schreibdrang.recents";
 
-export function addRecent(list: Recent[], path: string, format: Format, now: Date): Recent[] {
-  return [{ path, date: now.toISOString(), format }, ...removeRecent(list, path)].slice(0, MAX_RECENTS);
+export function addRecent(list: Recent[], path: string, format: Format, now: Date, serie?: { forme: Forme; title: string }): Recent[] {
+  const entry: Recent = { path, date: now.toISOString(), format };
+  if (serie) {
+    entry.serie = serie.forme;
+    entry.title = serie.title;
+  }
+  return [entry, ...removeRecent(list, path)].slice(0, MAX_RECENTS);
 }
 
 // Format retenu pour un texte. Un texte inconnu est un scénario si son nom se
@@ -39,9 +49,14 @@ export function normalizeRecents(raw: unknown): Recent[] {
   const list: Recent[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
-    const { path, date, format } = entry as Record<string, unknown>;
+    const { path, date, format, serie, title } = entry as Record<string, unknown>;
     if (typeof path !== "string" || !path || typeof date !== "string" || Number.isNaN(Date.parse(date))) continue;
-    list.push({ path, date, format: FORMATS.includes(format as Format) ? (format as Format) : "roman" });
+    const recent: Recent = { path, date, format: FORMATS.includes(format as Format) ? (format as Format) : "roman" };
+    if (serie === "scenario" || serie === "feuilleton") {
+      recent.serie = serie;
+      if (typeof title === "string" && title) recent.title = title;
+    }
+    list.push(recent);
   }
   return list.slice(0, MAX_RECENTS);
 }

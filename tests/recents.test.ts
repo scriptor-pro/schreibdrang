@@ -78,3 +78,19 @@ test("une pièce de théâtre garde son format", () => {
   const [recent] = normalizeRecents([{ path: "/piece.md", date: "2026-10-15T10:00:00.000Z", format: "theatre" }]);
   assert.equal(recent.format, "theatre");
 });
+
+test("une série garde sa forme et son titre", () => {
+  const [recent] = addRecent([], "/s/serie.json", "scenario", now, { forme: "scenario", title: "Le Santo" });
+  assert.equal(recent.serie, "scenario");
+  assert.equal(recent.title, "Le Santo");
+  const [kept] = normalizeRecents([recent]);
+  assert.equal(kept.serie, "scenario");
+  assert.equal(kept.title, "Le Santo");
+});
+
+test("une forme de série invalide est retirée sans écarter l'entrée", () => {
+  const list = normalizeRecents([{ path: "/s/serie.json", date: "2026-10-01T00:00:00.000Z", format: "scenario", serie: "saga", title: "X" }]);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].serie, undefined);
+  assert.equal(list[0].title, undefined);
+});
