@@ -991,6 +991,14 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         }
         .build(app)
     };
+    // Inactives au lancement aussi : la page les active quand une série est ouverte.
+    let series = SubmenuBuilder::new(app, "Série")
+        .item(&people_item("series-panel", "Panneau de la série", Some("CmdOrCtrl+Shift+E"))?)
+        .item(&people_item("series-next", "Épisode suivant", Some("CmdOrCtrl+Alt+PageDown"))?)
+        .item(&people_item("series-previous", "Épisode précédent", Some("CmdOrCtrl+Alt+PageUp"))?)
+        .separator()
+        .item(&people_item("series-cover", "Page de couverture…", None)?)
+        .build()?;
     let people = SubmenuBuilder::new(app, "Personnages")
         .item(&people_item("people-list", "Liste des personnages", Some("CmdOrCtrl+Shift+P"))?)
         .item(&people_item("people-new", "Nouveau personnage", None)?)
@@ -1031,7 +1039,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .item(&item("help-about", "À propos de Schreibdrang", None)?)
         .build()?;
 
-    MenuBuilder::new(app).items(&[&file, &edit, &view, &correction, &screenplay, &theatre, &people, &help]).build()
+    MenuBuilder::new(app).items(&[&file, &edit, &view, &correction, &screenplay, &theatre, &series, &people, &help]).build()
 }
 
 /// Active ou désactive une entrée de la barre de menu, cherchée dans chaque menu.

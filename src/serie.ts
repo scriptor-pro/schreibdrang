@@ -100,3 +100,10 @@ export function episodeOpening(raw: string | null | undefined, path: string): nu
   const index = episodeIndex(serie, path);
   return index >= 0 ? index : "texte";
 }
+
+// L'épisode voisin (step : +1 le suivant, -1 le précédent), ou undefined
+// au-delà du premier ou du dernier.
+export function adjacentEpisode(serie: Serie, index: number, step: number): number | undefined {
+  const next = index + step;
+  return next >= 0 && next < serie.episodes.length ? next : undefined;
+}

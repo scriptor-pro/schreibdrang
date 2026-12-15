@@ -331,36 +331,143 @@ section[hidden] {
   min-width: 0;
 }
 
-/* Le panneau relève du régime affiche, comme une boîte de dialogue. */
-#people {
+/* Les panneaux relèvent du régime affiche, comme une boîte de dialogue :
+   celui de la série à gauche du texte, celui des personnages à droite. */
+#people,
+#series {
   --bg: var(--aff-bg);
   --ink: var(--aff-ink);
   --muted: var(--aff-muted);
-  width: 24rem;
   flex: none;
   overflow-y: auto;
   padding: 0.75rem 1rem 2rem;
-  border-left: 3px solid var(--ink);
   background: var(--bg);
   color: var(--ink);
 }
 
-#people[hidden] {
+#people {
+  width: 24rem;
+  border-left: 3px solid var(--ink);
+}
+
+#series {
+  --rule: 3px;
+  width: 18rem;
+  border-right: var(--rule) solid var(--ink);
+}
+
+#people[hidden],
+#series[hidden] {
   display: none;
 }
 
 /* Fenêtre étroite : le panneau recouvre le texte, qui revient en le fermant. */
 @media (max-width: 56rem) {
-  #people {
+  #people,
+  #series {
     position: absolute;
     top: 0;
-    right: 0;
     bottom: 0;
+  }
+
+  #people {
+    right: 0;
     width: min(24rem, 100%);
+  }
+
+  #series {
+    left: 0;
+    width: min(18rem, 100%);
   }
 }
 
-#people h2 {
+#series .label {
+  margin: 0;
+  color: var(--accent);
+}
+
+.series-meta {
+  margin: 0 0 1rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.series-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: var(--rule) solid var(--ink);
+}
+
+.series-list li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border-bottom: 1px solid var(--ink);
+}
+
+.series-episode,
+.series-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0.25rem 0.5rem;
+  font: inherit;
+}
+
+.series-episode {
+  border: 0;
+  border-left: 4px solid transparent;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+/* L'épisode ouvert : barre d'accent à gauche et gras, jamais la couleur seule. */
+.series-episode[aria-current="true"] {
+  border-left-color: var(--accent);
+  font-weight: 700;
+}
+
+.series-number {
+  display: inline-block;
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.series-episode small {
+  display: block;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--error);
+}
+
+.series-input {
+  border: 2px solid var(--ink);
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.series-rename {
+  min-height: 28px;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.series-rename[hidden],
+#toolbar button[hidden] {
+  display: none;
+}
+
+#people h2,
+#series h2 {
   margin: 0.5rem 0 1rem;
   font-size: 1.5rem;
   font-weight: 800;

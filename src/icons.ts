@@ -10,6 +10,7 @@ import fileOutput from "lucide-static/icons/file-output.svg?raw";
 import filePlus from "lucide-static/icons/file-plus.svg?raw";
 import folderOpen from "lucide-static/icons/folder-open.svg?raw";
 import layoutGrid from "lucide-static/icons/layout-grid.svg?raw";
+import list from "lucide-static/icons/list.svg?raw";
 import maximize from "lucide-static/icons/maximize.svg?raw";
 import save from "lucide-static/icons/save.svg?raw";
 import saveAll from "lucide-static/icons/save-all.svg?raw";
@@ -26,6 +27,7 @@ const ICONS = {
   "file-plus": filePlus,
   "folder-open": folderOpen,
   "layout-grid": layoutGrid,
+  list,
   maximize,
   save,
   "save-all": saveAll,

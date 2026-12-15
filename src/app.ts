@@ -82,9 +82,10 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import { DEFAULT_EPISODES, adjacentEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
+import { renderSeriesPanel } from "./serie-panneau";
 
 // Les réglages ont déjà été appliqués par main.ts.
 let settings: Settings = loadSettings();
@@ -2151,11 +2152,15 @@ window.addEventListener("keydown", (event) => {
       : key === "q" && !event.shiftKey ? "file-quit"
       : key === "p" && event.shiftKey ? "people-list"
       : key === "f" && event.shiftKey ? "people-open"
+      : key === "e" && event.shiftKey ? "series-panel"
       : undefined;
     if (id) {
       event.preventDefault();
       runAction(id);
     }
+  } else if (event.ctrlKey && event.altKey && (event.key === "PageDown" || event.key === "PageUp")) {
+    event.preventDefault();
+    runAction(event.key === "PageDown" ? "series-next" : "series-previous");
   }
 });
 
@@ -2224,6 +2229,7 @@ function forgetRecent(path: string) {
 // l'ancien texte. Hors série, series est omis : le texte n'est plus un épisode.
 function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice, series?: typeof currentSeries) {
   currentSeries = series;
+  refreshSeries();
   movedHeading = undefined;
   movedAt = undefined;
   // Le choix d'un fichier est celui que l'app a retenu ; un texte neuf apporte le sien.
@@ -2339,8 +2345,12 @@ async function openSeries(seriePath: string, index?: number): Promise<boolean> {
   const dir = dirOf(seriePath);
   const episode = index ?? serie.last;
   const path = dir + serie.episodes[episode].file;
+  // Les épisodes dont le fichier manque, signalés dans le panneau.
+  const missing = new Set<number>();
+  await Promise.all(serie.episodes.map((e, i) => invoke("file_modified", { path: dir + e.file }).catch(() => missing.add(i))));
   try {
     const text = await invoke<string>("read_text_file", { path });
+    missingEpisodes = missing;
     // La série est posée avant le chargement : les fiches lues sont celles de la série.
     loadDocument(text, path, episodeFormat(serie.forme), { model: serie.model, target: serie.target }, { serie, dir, index: episode });
   } catch (error) {
@@ -2363,6 +2373,99 @@ async function writeSerie(): Promise<boolean> {
     setStatus(`la série n'a pas pu être enregistrée dans ${path} (${error})`, true);
     return false;
   }
+}
+
+// ---------------------------------------------------------------------------
+// Panneau de la série et changement d'épisode
+// ---------------------------------------------------------------------------
+
+const seriesRoot = document.querySelector<HTMLElement>("#series")!;
+const btnSeries = document.querySelector<HTMLButtonElement>("#btn-series")!;
+let missingEpisodes = new Set<number>();
+
+const seriesHost = {
+  open: (index: number) => void switchEpisode(index),
+  async retitle(index: number, title: string) {
+    if (!currentSeries) return;
+    currentSeries.serie.episodes[index].title = title;
+    if (index === currentSeries.index) setDirty(dirty);
+    await writeSerie();
+  },
+  missing: (index: number) => missingEpisodes.has(index),
+};
+
+function renderSeries() {
+  if (currentSeries && !seriesRoot.hidden) renderSeriesPanel(seriesRoot, currentSeries.serie, currentSeries.index, seriesHost);
+}
+
+function setSeriesPanel(open: boolean) {
+  seriesRoot.hidden = !open || !currentSeries;
+  btnSeries.classList.toggle("active", !seriesRoot.hidden);
+  renderSeries();
+}
+
+// Le bouton et le menu Série n'existent que pour une série ouverte.
+function refreshSeries() {
+  btnSeries.hidden = !currentSeries;
+  setSeriesPanel(!seriesRoot.hidden);
+  for (const id of ["series-panel", "series-next", "series-previous", "series-cover"]) {
+    const enabled = currentSeries !== undefined && (id !== "series-cover" || currentSeries.serie.forme === "scenario");
+    invoke("set_menu_item_enabled", { id, enabled }).catch((error) => setStatus(`le menu Série n'a pas pu être mis à jour (${error})`, true));
+  }
+}
+
+function toggleSeriesPanel() {
+  if (!seriesRoot.hidden && !viewText.hidden) {
+    setSeriesPanel(false);
+    view.focus();
+    return;
+  }
+  if (viewText.hidden) show("text");
+  setSeriesPanel(true);
+  seriesRoot.querySelector<HTMLElement>('.series-episode[aria-current="true"]')?.focus();
+}
+
+btnSeries.addEventListener("click", toggleSeriesPanel);
+
+seriesRoot.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  event.preventDefault();
+  setSeriesPanel(false);
+  view.focus();
+});
+
+// Ouvre un autre épisode de la série, après avoir enregistré celui-ci sans
+// rien demander. Si l'enregistrement ou la lecture échoue, on reste où l'on est.
+async function switchEpisode(index: number): Promise<void> {
+  const series = currentSeries;
+  if (!series || index === series.index || !series.serie.episodes[index]) return;
+  if (dirty && !(await saveDocument())) return;
+  if (currentSeries !== series) return;
+  const path = series.dir + series.serie.episodes[index].file;
+  const fromPanel = seriesRoot.contains(document.activeElement);
+  let text: string;
+  try {
+    text = await invoke<string>("read_text_file", { path });
+  } catch {
+    missingEpisodes.add(index);
+    renderSeries();
+    if (fromPanel) seriesRoot.querySelectorAll<HTMLElement>(".series-episode")[index]?.focus();
+    setStatus(`l'épisode ${index + 1} est introuvable (${path}) : il n'a pas été recréé`, true);
+    return;
+  }
+  missingEpisodes.delete(index);
+  loadDocument(text, path, episodeFormat(series.serie.forme), { model: series.serie.model, target: series.serie.target }, { ...series, index });
+  series.serie.last = index;
+  setStatus(`Ouvert : ${path}`);
+  if (fromPanel) seriesRoot.querySelectorAll<HTMLElement>(".series-episode")[index]?.focus();
+  await writeSerie();
+}
+
+function stepEpisode(step: number) {
+  if (!currentSeries) return;
+  const next = adjacentEpisode(currentSeries.serie, currentSeries.index, step);
+  if (next === undefined) setStatus(step > 0 ? "C'est le dernier épisode de la série." : "C'est le premier épisode de la série.");
+  else void switchEpisode(next);
 }
 
 async function openDocument() {
@@ -3548,6 +3651,10 @@ const ACTIONS: Record<string, () => void> = {
   "correction-typing": toggleCheckWhileTyping,
   "correction-dictionaries": openDictionaries,
   "scenario-cover": openCover,
+  "series-panel": toggleSeriesPanel,
+  "series-next": () => stepEpisode(1),
+  "series-previous": () => stepEpisode(-1),
+  "series-cover": openCover,
   "scenario-model": chooseModel,
   "theatre-renumber": renumberActsAndScenes,
   "help-about": openAbout,
@@ -3589,7 +3696,11 @@ function runAction(id: string) {
     if (id === "correction-typing") syncTypingMenu();
     return;
   }
-  if (id === "scenario-cover" && currentFormat !== "scenario") {
+  if (id.startsWith("series-") && !currentSeries) {
+    setStatus("Aucune série n'est ouverte.");
+    return;
+  }
+  if ((id === "scenario-cover" || id === "series-cover") && currentFormat !== "scenario") {
     setStatus("La page de couverture est propre au format scénario.");
     return;
   }

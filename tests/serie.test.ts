@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
+  adjacentEpisode, dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
   newSerie, normalizeSerie, serializeSerie,
 } from "../src/serie.ts";
 
@@ -99,4 +99,12 @@ test("episodeOpening : texte seul, série sur l'épisode, ou refus", () => {
   assert.equal(episodeOpening("{pas du json", path), "illisible");
   assert.equal(episodeOpening(raw, path), 1);
   assert.equal(episodeOpening(raw, "/home/moi/le-santo/notes.md"), "texte");
+});
+
+test("adjacentEpisode s'arrête au premier et au dernier épisode", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "", 52);
+  assert.equal(adjacentEpisode(s, 0, 1), 1);
+  assert.equal(adjacentEpisode(s, 2, -1), 1);
+  assert.equal(adjacentEpisode(s, 2, 1), undefined);
+  assert.equal(adjacentEpisode(s, 0, -1), undefined);
 });
