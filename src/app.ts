@@ -55,6 +55,7 @@ import { NEW_PLAY, classifyPlay, parsePlay, playPosition, renumberChanges, renum
 import { playLanguage, theatreExtension } from "./theatre-editeur";
 import { playModel, playToEpub, playToPandoc } from "./theatre-pandoc";
 import { screenplayToEpub } from "./scenario-pandoc";
+import { screenplayToFdx } from "./fdx";
 import type { PlayLayout, PlayPage } from "./theatre-pandoc";
 import { knownPlayExport, loadPlayExports, playExportKind, savePlayExports, withPlayExport } from "./theatre-exports";
 import {
@@ -2749,6 +2750,7 @@ const FORMATS: Record<string, string> = {
   md: "Markdown",
   txt: "Texte brut",
   fountain: "Fountain",
+  fdx: "Final Draft",
 };
 
 const btnExport = document.querySelector<HTMLButtonElement>("#btn-export")!;
@@ -2778,7 +2780,7 @@ function chosenPlayExport(): { layout: PlayLayout; page: PlayPage } {
 
 
 btnExport.addEventListener("click", () => {
-  // Un scénario s'exporte en PDF et en Fountain ; les autres formats de
+  // Un scénario s'exporte en PDF, en Fountain et en Final Draft ; les autres formats de
   // texte, dans tous les formats d'export sauf ceux du scénario. Le RTF et
   // l'EPUB valent pour tous.
   const scenario = currentFormat === "scenario";
@@ -2787,7 +2789,7 @@ btnExport.addEventListener("click", () => {
   for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="format"]')) {
     const forScenario = radio.value === "fountain" || radio.value === "fdx";
     const everywhere = radio.value === "pdf" || radio.value === "rtf" || radio.value === "epub";
-    radio.disabled = radio.value === "fdx" || (!everywhere && forScenario !== scenario);
+    radio.disabled = !everywhere && forScenario !== scenario;
     radio.parentElement!.classList.toggle("disabled", radio.disabled);
     if (!radio.disabled) first ??= radio;
   }
@@ -2945,6 +2947,16 @@ exportDialog.addEventListener("close", async () => {
     // demande ni Pandoc ni XeLaTeX.
     if (format === "rtf") {
       setStatus(await exportRtf(path));
+      return;
+    }
+    if (format === "fdx") {
+      const cover = completeCover();
+      await invoke("write_text_file", { path, contents: screenplayToFdx(view.state.doc.toString(), cover) });
+      setStatus(
+        cover
+          ? `Exporté : ${path}`
+          : `Exporté sans page de titre : ${path}. Pour en avoir une, crée d'abord la page de couverture (menu Scénario).`,
+      );
       return;
     }
     // Une pièce ou un scénario en EPUB : leur propre traduction et leur
