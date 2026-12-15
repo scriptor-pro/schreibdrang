@@ -46,10 +46,10 @@ export function normalizeSerie(raw: string): Serie | undefined {
   }
   if (!o || o.version !== 1 || !Array.isArray(o.episodes)) return undefined;
   if (o.forme !== "scenario" && o.forme !== "feuilleton") return undefined;
-  // Un nom de fichier ne doit jamais sortir du dossier de la série.
-  const episodes: Episode[] = o.episodes
-    .filter((e: any) => e && typeof e.file === "string" && e.file !== "" && !/[\/\\]/.test(e.file))
-    .map((e: any) => ({ file: e.file, title: typeof e.title === "string" ? e.title : "" }));
+  // Un épisode illisible rend tout le fichier illisible : le filtrer décalerait la numérotation
+  // et une sauvegarde ultérieure perdrait l'entrée. Un nom ne doit pas sortir du dossier.
+  if (!o.episodes.every((e: any) => e && typeof e.file === "string" && e.file !== "" && !/[\/\\]/.test(e.file))) return undefined;
+  const episodes: Episode[] = o.episodes.map((e: any) => ({ file: e.file, title: typeof e.title === "string" ? e.title : "" }));
   const last = Number.isInteger(o.last) && o.last >= 0 && o.last < episodes.length ? o.last : 0;
   return {
     version: 1,

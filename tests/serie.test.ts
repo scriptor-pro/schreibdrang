@@ -51,7 +51,7 @@ test("normalizeSerie refuse ce qui est illisible", () => {
 
 test("normalizeSerie corrige les valeurs hors limites ou absentes", () => {
   const s = normalizeSerie(
-    '{"version":1,"title":"x","forme":"feuilleton","last":9,"episodes":[{"file":"a.md"},{"file":"../b.md"}]}',
+    '{"version":1,"title":"x","forme":"feuilleton","last":9,"episodes":[{"file":"a.md"}]}',
   );
   assert.ok(s);
   assert.equal(s.last, 0);
@@ -74,4 +74,11 @@ test("libellés d'épisode", () => {
 test("dirOf garde le séparateur final", () => {
   assert.equal(dirOf("/a/b/serie.json"), "/a/b/");
   assert.equal(dirOf("C:\\a\\serie.json"), "C:\\a\\");
+});
+
+test("normalizeSerie refuse un épisode invalide, même au milieu", () => {
+  for (const bad of ['{"file":"../b.md"}', '{"file":""}', '{"title":"x"}', "null"]) {
+    const raw = `{"version":1,"title":"x","forme":"feuilleton","episodes":[{"file":"a.md"},${bad},{"file":"c.md"}]}`;
+    assert.equal(normalizeSerie(raw), undefined);
+  }
 });
