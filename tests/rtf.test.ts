@@ -71,6 +71,13 @@ test("roman : A4, marges de 2,5 cm, interligne simple ; page blanche : sa mise e
 
 const pandoc = spawnSync("pandoc", ["--version"]).status === 0;
 
+test("scénario d'un épisode : sa ligne est imprimée échappée, sans « d'après »", () => {
+  const author = { name: "A", email: "a@b.c", phone: "1", agentFirstName: "", agentLastName: "", agency: "", agencyEmail: "", agencyPhone: "" };
+  const rtf = screenplayToRtf([[[{ text: "FONDU :", style: "" }]]], { title: "Le Santo", source: "Une œuvre", subtitle: "Épisode 2 : Pain_et {vin}", authors: [author] });
+  assert.match(rtf, /\\qc\\sb480 \\u201\\'c9pisode 2 : Pain_et \\\{vin\\\}\\par\}/);
+  assert.doesNotMatch(rtf, /d'apr/);
+});
+
 test("aller-retour : Pandoc relit le RTF produit", { skip: !pandoc && "Pandoc absent" }, () => {
   const source = "# Chapitre premier\n\nLe 1ᵉʳ jour, *Lucien* entra, **sans** un mot : « Été ».\n\nIl repartit[^n].\n\n[^n]: Une note.\n";
   const result = spawnSync("pandoc", ["--from=rtf", "--to=markdown", "--wrap=none"], { input: markdownToRtf(source), encoding: "utf8" });

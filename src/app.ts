@@ -2778,9 +2778,10 @@ async function exportEpub(path: string, start: number): Promise<string> {
     const cover = completeCover();
     const meta = cover
       ? {
-          title: cover.title,
+          // Dans une série, le titre contient déjà l'épisode : pas de sous-titre en double.
+          title: currentSeries ? exportMetaTitle() : cover.title,
           authors: cover.authors.map((author) => author.name),
-          subtitle: cover.subtitle || (cover.source ? `D'après ${cover.source}` : null),
+          subtitle: currentSeries ? null : cover.source ? `D'après ${cover.source}` : null,
           titlePage: true,
         }
       : { title: exportMetaTitle(), authors: [], subtitle: null, titlePage: false };
