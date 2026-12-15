@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   adjacentEpisode, openableEpisode, dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
-  newSerie, normalizeSerie, serializeSerie,
+  newSerie, normalizeSerie, renameAcross, serializeSerie,
 } from "../src/serie.ts";
+import { emptySheet } from "../src/fiches.ts";
 
 test("newSerie crée les épisodes d'un scénario", () => {
   const s = newSerie("Le Santo", "scenario", 3, "save-the-cat", 52);
@@ -114,4 +115,21 @@ test("openableEpisode se replie sur le premier épisode qui existe", () => {
   assert.equal(openableEpisode(s, 2, new Set()), 2);
   assert.equal(openableEpisode(s, 2, new Set([0, 2])), 1);
   assert.equal(openableEpisode(s, 0, new Set([0, 1, 2])), undefined);
+});
+
+test("renameAcross ne renvoie que les épisodes où le nom change", () => {
+  const texts = [
+    { file: "episode-01.md", text: "Antoine entre." },
+    { file: "episode-02.md", text: "Rien." },
+    { file: "episode-03.md", text: "ANTOINE, Antoine." },
+  ];
+  assert.deepEqual(renameAcross(texts, "Antoine", "Gaston", [], "’"), [
+    { file: "episode-01.md", count: 1, text: "Gaston entre." },
+    { file: "episode-03.md", count: 2, text: "GASTON, Gaston." },
+  ]);
+});
+
+test("renameAcross omet un épisode où le nom est aussi celui d'une autre fiche", () => {
+  const other = { ...emptySheet("b", 0), firstName: "Antoine" };
+  assert.deepEqual(renameAcross([{ file: "episode-01.md", text: "Antoine entre." }], "Antoine", "Gaston", [other], "’"), []);
 });

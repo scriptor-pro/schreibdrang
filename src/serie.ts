@@ -1,6 +1,9 @@
 // Série : un dossier contenant serie.json et un fichier par épisode.
 // Module pur (aucun accès à la page ni à Tauri), comme fiches.ts.
 
+import type { Sheet } from "./fiches.ts";
+import { applyRename, planRename } from "./fiches-noms.ts";
+
 export type Forme = "scenario" | "feuilleton";
 export interface Episode { file: string; title: string }
 export interface Serie {
@@ -114,4 +117,21 @@ export function openableEpisode(serie: Serie, wanted: number, missing: Set<numbe
   if (!missing.has(wanted)) return wanted;
   const found = serie.episodes.findIndex((_, i) => !missing.has(i));
   return found >= 0 ? found : undefined;
+}
+
+// Le renommage d'un personnage dans d'autres épisodes : seuls ceux où le nom
+// change, sauf ceux où il est aussi celui d'une autre fiche (comme pour le
+// texte ouvert, on n'y touche pas). Pas de parties protégées : elles ne
+// concernent que la liste en tête de pièce, et un épisode n'est jamais une pièce.
+export function renameAcross(
+  texts: { file: string; text: string }[],
+  oldName: string,
+  newName: string,
+  others: Sheet[],
+  apostrophe: string,
+): { file: string; count: number; text: string }[] {
+  return texts.flatMap(({ file, text }) => {
+    const plan = planRename(text, oldName, newName, others, apostrophe);
+    return plan.shared || plan.changes.length === 0 ? [] : [{ file, count: plan.changes.length, text: applyRename(text, plan.changes) }];
+  });
 }

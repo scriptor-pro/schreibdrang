@@ -186,6 +186,18 @@
         </div>
       </form>
     </dialog>
+    <dialog id="rename-dialog" aria-labelledby="rename-title" aria-describedby="rename-episodes rename-message">
+      <form method="dialog">
+        <!-- Titre et liste remplis par l'app. -->
+        <h2 id="rename-title"></h2>
+        <ul id="rename-episodes"></ul>
+        <p id="rename-message">Ces épisodes ne sont pas ouverts : ce remplacement ne pourra pas être annulé.</p>
+        <div class="actions">
+          <button type="button" id="rename-cancel" autofocus>Ne pas remplacer</button>
+          <button type="submit" class="primary" value="confirm">Remplacer</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <form method="dialog">
         <h2 id="settings-title">Paramètres</h2>

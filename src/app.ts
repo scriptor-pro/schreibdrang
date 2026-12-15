@@ -82,7 +82,7 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, exportTitle, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, exportTitle, folderName, newSerie, normalizeSerie, renameAcross, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 import { renderSeriesPanel } from "./serie-panneau";
@@ -1345,6 +1345,7 @@ const panel = createPanel(peopleRoot, {
     if (plan.shared || plan.changes.length === 0) return 0;
     // Une seule modification, à part dans l'historique : un Ctrl+Z l'annule entière.
     view.dispatch({ changes: plan.changes, userEvent: "input.rename", annotations: isolateHistory.of("full") });
+    if (currentSeries) void offerRenameAcross(sheet, oldName, newName);
     return plan.changes.length;
   },
   goTo(pos) {
@@ -1369,6 +1370,64 @@ function renameIn(sheet: Sheet, oldName: string, newName: string) {
   if (managed) skip.push(managed);
   return planRename(text, oldName, newName, others, settings.apostrophe ? "’" : "'", skip);
 }
+
+// Après le renommage dans l'épisode ouvert, propose de faire de même dans les
+// autres épisodes de la série (ceux qui existent), confirmation à l'appui :
+// ces fichiers ne sont pas ouverts et le remplacement ne s'annule pas.
+const renameDialog = document.querySelector<HTMLDialogElement>("#rename-dialog")!;
+let renameAction: (() => void) | undefined;
+
+async function offerRenameAcross(sheet: Sheet, oldName: string, newName: string) {
+  const series = currentSeries;
+  if (!series) return;
+  const others = currentFiches.personnages.filter((s) => s.id !== sheet.id);
+  const unread: string[] = [];
+  const texts: { file: string; text: string }[] = [];
+  await Promise.all(
+    series.serie.episodes.map(async (e, i) => {
+      if (i === series.index || missingEpisodes.has(i)) return;
+      try {
+        texts[i] = { file: e.file, text: await invoke<string>("read_text_file", { path: series.dir + e.file }) };
+      } catch {
+        unread.push(series.dir + e.file);
+      }
+    }),
+  );
+  // Une autre série ouverte, ou une autre boîte, pendant la lecture : on ne propose rien.
+  if (currentSeries !== series || document.querySelector("dialog[open]")) return;
+  const files = renameAcross(texts.filter(Boolean), oldName, newName, others, settings.apostrophe ? "’" : "'");
+  if (unread.length) setStatus(`le nom n'a pas été remplacé dans ${unread.join(", ")} : lecture impossible`, true);
+  if (files.length === 0) return;
+  const heading = (file: string) => episodeHeading(series.serie, series.serie.episodes.findIndex((e) => e.file === file));
+  renameDialog.querySelector("#rename-title")!.textContent = `Remplacer aussi ${oldName.trim()} par ${newName.trim()} dans les autres épisodes ?`;
+  renameDialog.querySelector("#rename-episodes")!.replaceChildren(
+    ...files.map((f) => Object.assign(document.createElement("li"), { textContent: `${heading(f.file)} : ${f.count === 1 ? "1 remplacement" : `${f.count} remplacements`}` })),
+  );
+  renameAction = async () => {
+    // Un échec n'arrête pas les autres fichiers ; le texte ouvert n'est pas touché.
+    const failed: string[] = [];
+    for (const f of files) {
+      try {
+        await invoke("write_text_file", { path: series.dir + f.file, contents: f.text });
+      } catch {
+        failed.push(series.dir + f.file);
+      }
+    }
+    const done = files.length - failed.length;
+    if (failed.length) setStatus(`le nom n'a pas pu être remplacé dans ${failed.join(", ")} (remplacé dans ${done} épisode${done > 1 ? "s" : ""})`, true);
+    else setStatus(`Remplacé dans ${done} épisode${done > 1 ? "s" : ""}`);
+  };
+  renameDialog.returnValue = "cancel";
+  renameDialog.showModal();
+}
+
+document.querySelector<HTMLButtonElement>("#rename-cancel")!.addEventListener("click", () => renameDialog.close("cancel"));
+
+renameDialog.addEventListener("close", () => {
+  const action = renameAction;
+  renameAction = undefined;
+  if (renameDialog.returnValue === "confirm") action?.();
+});
 
 // Les personnages qui parlent, gardés tant que le texte ne change pas : la
 // liste sert à chaque changement de ligne du curseur.
