@@ -140,6 +140,7 @@ test("bibleTemplate : huit rubriques, un titre par épisode", () => {
   const md = bibleTemplate(s);
   assert.equal(md.match(/^## /gm)?.length, 8);
   assert.match(md, /^## Le ton de la série$/m);
+  assert.match(md, /^## Pitch\n\nLa série en une ou deux phrases\.$/m);
   assert.match(md, /^### Épisode 1$/m);
   assert.match(md, /^### Épisode 2 : La procession$/m);
   assert.ok(md.indexOf("### Épisode 2") < md.indexOf("## Les règles"));

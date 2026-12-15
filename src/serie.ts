@@ -82,9 +82,14 @@ export function bibleTemplate(serie: Serie): string {
   const episodes = serie.episodes.map((_, i) => `### ${episodeHeading(serie, i)}\n`).join("\n");
   return [
     `# ${serie.title} : bible`, "",
-    "## Pitch", "", "## L'histoire de la saison", "", "## Le monde de la série", "", "## Le ton de la série", "",
-    "## Les personnages", "", "Les fiches sont dans le menu Personnages.", "",
-    "## Les arches", "", "## Les épisodes", "", episodes, "## Les règles de la série", "",
+    "## Pitch", "", "La série en une ou deux phrases.", "",
+    "## L'histoire de la saison", "", "Le grand mouvement de la saison, du premier au dernier épisode.", "",
+    "## Le monde de la série", "", "Où, quand, avec quelles règles.", "",
+    "## Le ton de la série", "", "Comment la série se raconte : registre, rapport au sujet, rythme, humour, limites, œuvres voisines.", "",
+    "## Les personnages", "", "Ce qui relie les personnages entre eux. Les fiches sont dans le menu Personnages.", "",
+    "## Les arches", "", "L'évolution des personnages principaux et des intrigues sur la saison.", "",
+    "## Les épisodes", "", "Le résumé de chaque épisode.", "", episodes,
+    "## Les règles de la série", "", "Ce qui ne change jamais d'un épisode à l'autre : format, durée, structure type d'un épisode, ce que la série s'interdit.", "",
   ].join("\n");
 }
 
