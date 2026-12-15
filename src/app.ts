@@ -82,7 +82,7 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, adjacentEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 import { renderSeriesPanel } from "./serie-panneau";
@@ -2064,6 +2064,7 @@ function show(which: "home" | "text" | "board") {
   document.body.dataset.regime = which === "text" ? "ecriture" : "affiche";
   btnText.classList.toggle("active", which === "text");
   btnBoard.classList.toggle("active", which === "board");
+  syncSeriesButton();
   // La correction n'agit que sur la vue Texte.
   for (const id of CORRECTION_ITEMS) {
     invoke("set_menu_item_enabled", { id, enabled: which === "text" }).catch((error) => {
@@ -2343,11 +2344,17 @@ async function openSeries(seriePath: string, index?: number): Promise<boolean> {
     return false;
   }
   const dir = dirOf(seriePath);
-  const episode = index ?? serie.last;
-  const path = dir + serie.episodes[episode].file;
-  // Les épisodes dont le fichier manque, signalés dans le panneau.
+  // Les épisodes dont le fichier manque, signalés dans le panneau. Si celui à
+  // ouvrir en fait partie, la série s'ouvre sur le premier qui existe.
   const missing = new Set<number>();
   await Promise.all(serie.episodes.map((e, i) => invoke("file_modified", { path: dir + e.file }).catch(() => missing.add(i))));
+  const wanted = index ?? serie.last;
+  const episode = openableEpisode(serie, wanted, missing);
+  if (episode === undefined) {
+    setStatus(`Aucun épisode de la série ${seriePath} n'a été trouvé : elle n'a pas été ouverte.`, true);
+    return false;
+  }
+  const path = dir + serie.episodes[episode].file;
   try {
     const text = await invoke<string>("read_text_file", { path });
     missingEpisodes = missing;
@@ -2358,7 +2365,8 @@ async function openSeries(seriePath: string, index?: number): Promise<boolean> {
     return false;
   }
   rememberRecent(seriePath);
-  setStatus(`Ouvert : ${path}`);
+  if (episode === wanted) setStatus(`Ouvert : ${path}`);
+  else setStatus(`l'épisode ${wanted + 1} est introuvable (${dir + serie.episodes[wanted].file}) : la série s'ouvre sur l'épisode ${episode + 1}`, true);
   return true;
 }
 
@@ -2400,8 +2408,15 @@ function renderSeries() {
 
 function setSeriesPanel(open: boolean) {
   seriesRoot.hidden = !open || !currentSeries;
-  btnSeries.classList.toggle("active", !seriesRoot.hidden);
+  syncSeriesButton();
   renderSeries();
+}
+
+// Le panneau n'est visible qu'avec la vue Texte ; .active marque ce qui est affiché.
+function syncSeriesButton() {
+  const shown = !seriesRoot.hidden && !viewText.hidden;
+  btnSeries.classList.toggle("active", shown);
+  btnSeries.setAttribute("aria-expanded", String(shown));
 }
 
 // Le bouton et le menu Série n'existent que pour une série ouverte.
@@ -2453,6 +2468,8 @@ async function switchEpisode(index: number): Promise<void> {
     setStatus(`l'épisode ${index + 1} est introuvable (${path}) : il n'a pas été recréé`, true);
     return;
   }
+  // Une frappe pendant l'enregistrement ou la lecture : on reste, pour ne pas la perdre.
+  if (currentSeries !== series || dirty) return;
   missingEpisodes.delete(index);
   loadDocument(text, path, episodeFormat(series.serie.forme), { model: series.serie.model, target: series.serie.target }, { ...series, index });
   series.serie.last = index;

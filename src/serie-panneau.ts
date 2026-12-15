@@ -28,6 +28,10 @@ export function renderSeriesPanel(root: HTMLElement, serie: Serie, current: numb
     const open = el("button", "series-episode", el("span", "series-number", String(index + 1)), " ", episode.title || "(sans titre)");
     open.type = "button";
     if (host.missing(index)) open.append(el("small", "", "fichier introuvable"));
+    // Nom accessible complet : « Épisode 2, sans titre, fichier introuvable ».
+    const parts = [`Épisode ${index + 1}`, episode.title || "sans titre"];
+    if (host.missing(index)) parts.push("fichier introuvable");
+    open.setAttribute("aria-label", parts.join(", "));
     if (index === current) open.setAttribute("aria-current", "true");
     open.addEventListener("click", () => host.open(index));
 
@@ -39,14 +43,29 @@ export function renderSeriesPanel(root: HTMLElement, serie: Serie, current: numb
       input.type = "text";
       input.value = episode.title;
       input.setAttribute("aria-label", `Titre de l'épisode ${index + 1}`);
-      // Le panneau est redessiné dans les deux cas : Entrée valide, Échap annule.
+      // Entrée ou la sortie du champ valident, Échap annule ; le panneau est
+      // redessiné une seule fois (le retrait du champ peut déclencher blur).
+      let done = false;
+      const finish = (save: boolean) => {
+        done = true;
+        if (save && input.value.trim() !== episode.title) host.retitle(index, input.value.trim());
+        renderSeriesPanel(root, serie, current, host);
+      };
       input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation(); // Échap ne ferme pas le panneau
-        if (event.key === "Enter") host.retitle(index, input.value.trim());
-        renderSeriesPanel(root, serie, current, host);
+        finish(event.key === "Enter");
         root.querySelectorAll<HTMLButtonElement>(event.key === "Enter" ? ".series-episode" : ".series-rename")[index]?.focus();
+      });
+      input.addEventListener("blur", (event) => {
+        if (done) return;
+        // Le focus partait vers un autre élément du panneau : il le retrouve, redessiné.
+        const target = event.relatedTarget as HTMLElement | null;
+        const row = target && root.contains(target) ? [...list.children].indexOf(target.closest("li")!) : -1;
+        const kind = target?.classList.contains("series-rename") ? ".series-rename" : ".series-episode";
+        finish(true);
+        if (row >= 0) root.querySelectorAll<HTMLElement>("li")[row]?.querySelector<HTMLElement>(kind)?.focus();
       });
       open.replaceWith(input);
       rename.hidden = true;

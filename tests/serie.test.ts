@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  adjacentEpisode, dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
+  adjacentEpisode, openableEpisode, dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
   newSerie, normalizeSerie, serializeSerie,
 } from "../src/serie.ts";
 
@@ -107,4 +107,11 @@ test("adjacentEpisode s'arrête au premier et au dernier épisode", () => {
   assert.equal(adjacentEpisode(s, 2, -1), 1);
   assert.equal(adjacentEpisode(s, 2, 1), undefined);
   assert.equal(adjacentEpisode(s, 0, -1), undefined);
+});
+
+test("openableEpisode se replie sur le premier épisode qui existe", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "", 52);
+  assert.equal(openableEpisode(s, 2, new Set()), 2);
+  assert.equal(openableEpisode(s, 2, new Set([0, 2])), 1);
+  assert.equal(openableEpisode(s, 0, new Set([0, 1, 2])), undefined);
 });

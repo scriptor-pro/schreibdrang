@@ -107,3 +107,11 @@ export function adjacentEpisode(serie: Serie, index: number, step: number): numb
   const next = index + step;
   return next >= 0 && next < serie.episodes.length ? next : undefined;
 }
+
+// L'épisode à ouvrir : celui demandé s'il existe, sinon le premier qui existe ;
+// undefined si aucun n'existe.
+export function openableEpisode(serie: Serie, wanted: number, missing: Set<number>): number | undefined {
+  if (!missing.has(wanted)) return wanted;
+  const found = serie.episodes.findIndex((_, i) => !missing.has(i));
+  return found >= 0 ? found : undefined;
+}

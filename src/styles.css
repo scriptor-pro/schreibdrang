@@ -383,7 +383,6 @@ section[hidden] {
 
 #series .label {
   margin: 0;
-  color: var(--accent);
 }
 
 .series-meta {
@@ -444,7 +443,7 @@ section[hidden] {
 }
 
 .series-input {
-  border: 2px solid var(--ink);
+  border: 1px solid var(--ink);
   background: var(--bg);
   color: var(--ink);
 }
