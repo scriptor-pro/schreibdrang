@@ -25,13 +25,18 @@ export function renderSeriesPanel(root: HTMLElement, serie: Serie, current: numb
   const list = el("ul", "series-list");
 
   serie.episodes.forEach((episode, index) => {
-    const open = el("button", "series-episode", el("span", "series-number", String(index + 1)), " ", episode.title || "(sans titre)");
+    const open = el("button", "series-episode");
     open.type = "button";
-    if (host.missing(index)) open.append(el("small", "", "fichier introuvable"));
-    // Nom accessible complet : « Épisode 2, sans titre, fichier introuvable ».
-    const parts = [`Épisode ${index + 1}`, episode.title || "sans titre"];
-    if (host.missing(index)) parts.push("fichier introuvable");
-    open.setAttribute("aria-label", parts.join(", "));
+    // Contenu de la ligne, refait sur place après un renommage.
+    const fill = () => {
+      open.replaceChildren(el("span", "series-number", String(index + 1)), " ", episode.title || "(sans titre)");
+      if (host.missing(index)) open.append(el("small", "", "fichier introuvable"));
+      // Nom accessible complet : « Épisode 2, sans titre, fichier introuvable ».
+      const parts = [`Épisode ${index + 1}`, episode.title || "sans titre"];
+      if (host.missing(index)) parts.push("fichier introuvable");
+      open.setAttribute("aria-label", parts.join(", "));
+    };
+    fill();
     if (index === current) open.setAttribute("aria-current", "true");
     open.addEventListener("click", () => host.open(index));
 
@@ -43,30 +48,26 @@ export function renderSeriesPanel(root: HTMLElement, serie: Serie, current: numb
       input.type = "text";
       input.value = episode.title;
       input.setAttribute("aria-label", `Titre de l'épisode ${index + 1}`);
-      // Entrée ou la sortie du champ valident, Échap annule ; le panneau est
-      // redessiné une seule fois (le retrait du champ peut déclencher blur).
+      // Entrée ou la sortie du champ valident, Échap annule. Seule la ligne est
+      // refaite, sur place : un clic qui a fait sortir du champ atteint encore
+      // son bouton. done : le retrait du champ peut déclencher blur.
       let done = false;
       const finish = (save: boolean) => {
+        if (done) return;
         done = true;
         if (save && input.value.trim() !== episode.title) host.retitle(index, input.value.trim());
-        renderSeriesPanel(root, serie, current, host);
+        fill();
+        input.replaceWith(open);
+        rename.hidden = false;
       };
       input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== "Escape") return;
         event.preventDefault();
         event.stopPropagation(); // Échap ne ferme pas le panneau
         finish(event.key === "Enter");
-        root.querySelectorAll<HTMLButtonElement>(event.key === "Enter" ? ".series-episode" : ".series-rename")[index]?.focus();
+        (event.key === "Enter" ? open : rename).focus();
       });
-      input.addEventListener("blur", (event) => {
-        if (done) return;
-        // Le focus partait vers un autre élément du panneau : il le retrouve, redessiné.
-        const target = event.relatedTarget as HTMLElement | null;
-        const row = target && root.contains(target) ? [...list.children].indexOf(target.closest("li")!) : -1;
-        const kind = target?.classList.contains("series-rename") ? ".series-rename" : ".series-episode";
-        finish(true);
-        if (row >= 0) root.querySelectorAll<HTMLElement>("li")[row]?.querySelector<HTMLElement>(kind)?.focus();
-      });
+      input.addEventListener("blur", () => finish(true));
       open.replaceWith(input);
       rename.hidden = true;
       input.focus();

@@ -2469,7 +2469,11 @@ async function switchEpisode(index: number): Promise<void> {
     return;
   }
   // Une frappe pendant l'enregistrement ou la lecture : on reste, pour ne pas la perdre.
-  if (currentSeries !== series || dirty) return;
+  if (currentSeries !== series) return;
+  if (dirty) {
+    setStatus("Changement d'épisode annulé : le texte a été modifié pendant l'enregistrement.");
+    return;
+  }
   missingEpisodes.delete(index);
   loadDocument(text, path, episodeFormat(series.serie.forme), { model: series.serie.model, target: series.serie.target }, { ...series, index });
   series.serie.last = index;
