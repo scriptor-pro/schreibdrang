@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { screenplayToFdx } from "../src/fdx.ts";
+import { fdxToFountain, screenplayToFdx } from "../src/fdx.ts";
+import type { FdxParagraph } from "../src/fdx.ts";
+import { classifyLines } from "../src/fountain.ts";
 
 // Les paragraphes du contenu, dans l'ordre : type et texte brut du XML.
 function paragraphs(fdx: string): { type: string; xml: string }[] {
@@ -67,4 +69,82 @@ test("fdx : page de titre tirée de la couverture", () => {
   assert.match(title, /<Paragraph Alignment="Center"><Text>La Consigne<\/Text><\/Paragraph>/);
   assert.match(title, /<Paragraph Alignment="Center"><Text>Élise Martin<\/Text><\/Paragraph>/);
   assert.match(title, /<Paragraph Alignment="Left"><Text>elise@example.org<\/Text><\/Paragraph>/);
+});
+
+// Un paragraphe d'essai : du texte sans style.
+const para = (type: string, text: string, extra: Partial<FdxParagraph> = {}): FdxParagraph => ({
+  type,
+  center: false,
+  newPage: false,
+  dual: false,
+  runs: [{ text, bold: false, italic: false, underline: false }],
+  ...extra,
+});
+
+// Lecture réservée aux tests : les paragraphes que screenplayToFdx écrit.
+function readOwnFdx(fdx: string): FdxParagraph[] {
+  const unescape = (t: string) => t.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+  return [...fdx.split("<TitlePage>")[0].matchAll(/<Paragraph ([^>]*)>(.*?)<\/Paragraph>/g)].map((m) => ({
+    type: /Type="([^"]*)"/.exec(m[1])?.[1] ?? "",
+    center: m[1].includes('Alignment="Center"'),
+    newPage: m[1].includes('StartsNewPage="Yes"'),
+    dual: false,
+    runs: [...m[2].matchAll(/<Text(?: Style="([^"]*)")?>(.*?)<\/Text>/g)].map((t) => ({
+      text: unescape(t[2]),
+      bold: (t[1] ?? "").includes("Bold"),
+      italic: (t[1] ?? "").includes("Italic"),
+      underline: false,
+    })),
+  }));
+}
+
+test("fdx : l'aller-retour garde la nature de chaque ligne", () => {
+  const source = [
+    "INT. GARE - JOUR",
+    "",
+    "Margot ouvre le casier **112**, *lentement*.",
+    "",
+    "MARGOT",
+    "(bas)",
+    "Rock & <Roll>.",
+    "Encore.",
+    "",
+    "CUT TO:",
+    "",
+    "> FIN <",
+  ].join("\n");
+  const kinds = (text: string) => classifyLines(text.split("\n")).filter((kind) => kind !== "blank");
+  const back = fdxToFountain(readOwnFdx(screenplayToFdx(source)));
+  assert.deepEqual(kinds(back), kinds(source));
+  assert.match(back, /\*\*112\*\*, \*lentement\*\./);
+  assert.match(back, /Rock & <Roll>\./);
+});
+
+test("fdx : les lignes ambiguës sont forcées", () => {
+  assert.equal(fdxToFountain([para("Action", "SOUDAIN\nUn cri.")]), "!SOUDAIN\nUn cri.\n");
+  assert.equal(fdxToFountain([para("Action", "INT. bizarre, en pleine phrase.")]), "!INT. bizarre, en pleine phrase.\n");
+  assert.equal(fdxToFountain([para("Scene Heading", "DANS LA GARE")]), ".DANS LA GARE\n");
+  assert.equal(fdxToFountain([para("Character", "Margot"), para("Dialogue", "Oui.")]), "@Margot\nOui.\n");
+  assert.equal(fdxToFountain([para("Transition", "Noir")]), "> Noir\n");
+  assert.equal(fdxToFountain([para("Action", "!Ah"), para("Action", "*étoile*")]), "!!Ah\n\n\\*étoile\\*\n");
+});
+
+test("fdx : types inconnus, saut de page, dialogue simultané, styles", () => {
+  assert.equal(fdxToFountain([para("Shot", "Gros plan."), para("", "Rien.")]), "Gros plan.\n\nRien.\n");
+  assert.equal(fdxToFountain([para("Action", "Un."), para("Action", "Deux.", { newPage: true })]), "Un.\n\n===\n\nDeux.\n");
+  assert.match(
+    fdxToFountain([para("Character", "KARIM"), para("Dialogue", "Non."), para("Character", "MARGOT", { dual: true }), para("Dialogue", "Si.")]),
+    /^MARGOT \^$/m,
+  );
+  const styled: FdxParagraph = {
+    ...para("Action", ""),
+    runs: [
+      { text: "Il ", bold: false, italic: false, underline: false },
+      { text: "court", bold: false, italic: false, underline: true },
+      { text: " ", bold: false, italic: false, underline: false },
+      { text: "vite", bold: true, italic: true, underline: false },
+    ],
+  };
+  assert.equal(fdxToFountain([styled]), "Il _court_ ***vite***\n");
+  assert.equal(fdxToFountain([]), "");
 });

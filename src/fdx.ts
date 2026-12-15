@@ -4,7 +4,7 @@
 
 import { titlePage } from "./cover.ts";
 import type { Cover } from "./cover.ts";
-import { classifyLines } from "./fountain.ts";
+import { classifyLines, couldBeCharacter, isSceneHeading } from "./fountain.ts";
 import type { LineKind } from "./fountain.ts";
 import type { PrintedRun } from "./pagination.ts";
 import { printedRuns } from "./scenario-pandoc.ts";
@@ -74,4 +74,143 @@ function fdxTitlePage(cover: Cover): string[] {
     else if (line.includes(":")) out.push(paragraph("Center", line.slice(line.indexOf(":") + 1).trim()));
   }
   return ["  <TitlePage>", "    <Content>", ...out, "    </Content>", "  </TitlePage>"];
+}
+
+// Import
+// ---------------------------------------------------------------------------
+
+export interface FdxParagraph {
+  type: string; // valeur de Type, "" si absente
+  center: boolean; // Alignment="Center"
+  newPage: boolean; // StartsNewPage="Yes"
+  dual: boolean; // nom du second interlocuteur d'un DualDialogue
+  runs: { text: string; bold: boolean; italic: boolean; underline: boolean }[];
+}
+
+// Le texte d'un paragraphe en Fountain : les étoiles et les soulignés collent
+// au passage qu'ils entourent ; une étoile tapée est protégée.
+function fountainText(runs: FdxParagraph["runs"]): string {
+  return runs
+    .map((run) => {
+      const text = run.text.replace(/\*/g, "\\*");
+      const stars = "*".repeat((run.bold ? 2 : 0) + (run.italic ? 1 : 0));
+      const marks = stars + (run.underline ? "_" : "");
+      const core = text.trim();
+      if (!marks || !core) return text;
+      const before = text.slice(0, text.indexOf(core));
+      const after = text.slice(before.length + core.length);
+      return `${before}${marks}${core}${[...marks].reverse().join("")}${after}`;
+    })
+    .join("")
+    .trim();
+}
+
+type Intended = "scene" | "action" | "character" | "parenthetical" | "dialogue" | "transition" | "centered" | "pagebreak" | "blank";
+
+// Un scénario Final Draft en Fountain. Chaque ligne est ensuite relue comme
+// Schreibdrang la lira : une ligne qui changerait de nature reçoit la marque
+// Fountain qui la force (« ! », « @ », « . », « > »).
+export function fdxToFountain(paragraphs: FdxParagraph[]): string {
+  const lines: string[] = [];
+  const intended: Intended[] = [];
+  const push = (line: string, kind: Intended) => {
+    lines.push(line);
+    intended.push(kind);
+  };
+  const separate = () => {
+    if (lines.length > 0) push("", "blank");
+  };
+  let speaking = false; // dans un dialogue : nom, parenthèse ou réplique juste avant
+  for (const paragraph of paragraphs) {
+    const text = fountainText(paragraph.runs);
+    if (paragraph.newPage) {
+      separate();
+      push("===", "pagebreak");
+      speaking = false;
+    }
+    if (text === "") continue;
+    const parts = text.split(/\r?\n/).map((part) => part.trim()).filter(Boolean);
+    const type = paragraph.type;
+    if (speaking && (type === "Dialogue" || type === "Parenthetical")) {
+      for (const part of parts) {
+        if (type === "Parenthetical") push(part.startsWith("(") ? part : `(${part})`, "parenthetical");
+        else push(part, "dialogue");
+      }
+      continue;
+    }
+    separate();
+    speaking = false;
+    if (type === "Scene Heading") {
+      const heading = parts.join(" ");
+      push(isSceneHeading(heading) ? heading : `.${heading}`, "scene");
+    } else if (type === "Character") {
+      const name = parts.join(" ");
+      push(`${couldBeCharacter(name) ? name : `@${name}`}${paragraph.dual ? " ^" : ""}`, "character");
+      speaking = true;
+    } else if (type === "Transition") {
+      const transition = parts.join(" ");
+      push(transition === transition.toUpperCase() && transition.endsWith(":") ? transition : `> ${transition}`, "transition");
+    } else if (paragraph.center) {
+      for (const part of parts) push(`> ${part} <`, "centered");
+    } else {
+      for (const part of parts) push(part, "action");
+    }
+  }
+  // Une action qui commence par une marque Fountain, ou qui serait lue
+  // autrement (une ligne en capitales suivie d'une autre), est forcée. Une
+  // correction change la lecture des lignes suivantes : on relit après chacune.
+  const forced = (line: string, want: Intended, kind: LineKind): string | undefined => {
+    // Chaque ligne n'est examinée qu'une fois : une action tapée « !Ah » devient « !!Ah » et s'imprime « !Ah ».
+    if (want === "action" && (kind !== "action" || /^[!@.>#=~]/.test(line))) return `!${line}`;
+    if (want === "character" && kind !== "character" && !line.startsWith("@")) return `@${line}`;
+    if (want === "transition" && kind !== "transition" && !line.startsWith(">")) return `> ${line}`;
+    if (want === "scene" && kind !== "scene" && !line.startsWith(".")) return `.${line}`;
+    return undefined;
+  };
+  for (let from = 0; ; ) {
+    const kinds = classifyLines(lines);
+    let index = from;
+    while (index < lines.length && forced(lines[index], intended[index], kinds[index]) === undefined) index += 1;
+    if (index === lines.length) break;
+    lines[index] = forced(lines[index], intended[index], kinds[index])!;
+    from = index + 1;
+  }
+  return lines.length ? `${lines.join("\n")}\n` : "";
+}
+
+// Les paragraphes d'un fichier .fdx ; undefined si ce n'est pas un .fdx.
+// La page de titre et les réglages de Final Draft sont laissés de côté.
+export function readFdx(xml: string): FdxParagraph[] | undefined {
+  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  const root = doc.documentElement;
+  if (doc.getElementsByTagName("parsererror").length > 0 || root.nodeName !== "FinalDraft") return undefined;
+  const content = [...root.children].find((child) => child.nodeName === "Content");
+  if (!content) return undefined;
+  const out: FdxParagraph[] = [];
+  const read = (element: Element, dual: boolean) => {
+    const dualDialogue = [...element.children].find((child) => child.nodeName === "DualDialogue");
+    if (dualDialogue) {
+      let characters = 0;
+      for (const inner of dualDialogue.children) {
+        if (inner.nodeName !== "Paragraph") continue;
+        if (inner.getAttribute("Type") === "Character") characters += 1;
+        read(inner, characters === 2 && inner.getAttribute("Type") === "Character");
+      }
+      return;
+    }
+    out.push({
+      type: element.getAttribute("Type") ?? "",
+      center: element.getAttribute("Alignment") === "Center",
+      newPage: element.getAttribute("StartsNewPage") === "Yes",
+      dual,
+      runs: [...element.children]
+        .filter((child) => child.nodeName === "Text")
+        .map((child) => {
+          const style = (child.getAttribute("Style") ?? "").split("+");
+          return { text: child.textContent ?? "", bold: style.includes("Bold"), italic: style.includes("Italic"), underline: style.includes("Underline") };
+        }),
+    });
+  };
+  for (const child of content.children) if (child.nodeName === "Paragraph") read(child, false);
+  return out;
 }
