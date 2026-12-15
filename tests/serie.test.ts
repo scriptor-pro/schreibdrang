@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  dirOf, episodeFileName, episodeIndex, episodeFormat, episodeHeading, exportTitle, folderName,
+  dirOf, episodeFileName, episodeIndex, episodeOpening, episodeFormat, episodeHeading, exportTitle, folderName,
   newSerie, normalizeSerie, serializeSerie,
 } from "../src/serie.ts";
 
@@ -89,4 +89,14 @@ test("episodeIndex reconnaît un fichier cité par la série, et lui seul", () =
   assert.equal(episodeIndex(s, "C:\\series\\le-santo\\episode-03.fountain"), 2);
   assert.equal(episodeIndex(s, "/home/moi/le-santo/episode-04.fountain"), -1);
   assert.equal(episodeIndex(s, "/home/moi/le-santo/notes.md"), -1);
+});
+
+test("episodeOpening : texte seul, série sur l'épisode, ou refus", () => {
+  const raw = serializeSerie(newSerie("Le Santo", "scenario", 3, "", 52));
+  const path = "/home/moi/le-santo/episode-02.fountain";
+  assert.equal(episodeOpening(null, path), "texte"); // pas de serie.json
+  assert.equal(episodeOpening(undefined, path), "illisible"); // serie.json impossible à lire
+  assert.equal(episodeOpening("{pas du json", path), "illisible");
+  assert.equal(episodeOpening(raw, path), 1);
+  assert.equal(episodeOpening(raw, "/home/moi/le-santo/notes.md"), "texte");
 });

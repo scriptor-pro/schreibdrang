@@ -88,3 +88,15 @@ export function episodeIndex(serie: Serie, path: string): number {
   const name = path.slice(dirOf(path).length);
   return serie.episodes.findIndex((episode) => episode.file === name);
 }
+
+// Ouverture d'un fichier .fountain ou .md, selon le serie.json de son dossier :
+// null s'il n'y en a pas, undefined s'il n'a pas pu être lu. Une série
+// illisible refuse l'ouverture : enregistrer l'épisode comme un texte seul
+// écrirait dans son dossier, à côté de personnages.json.
+export function episodeOpening(raw: string | null | undefined, path: string): number | "texte" | "illisible" {
+  if (raw === null) return "texte";
+  const serie = raw === undefined ? undefined : normalizeSerie(raw);
+  if (!serie) return "illisible";
+  const index = episodeIndex(serie, path);
+  return index >= 0 ? index : "texte";
+}

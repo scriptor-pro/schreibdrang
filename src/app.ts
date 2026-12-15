@@ -82,7 +82,7 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeIndex, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import { DEFAULT_EPISODES, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 
@@ -2380,11 +2380,14 @@ async function openDocument() {
   // Un épisode cité par le serie.json de son dossier ouvre la série sur cet épisode.
   if (/\.(fountain|md)$/i.test(path)) {
     const seriePath = dirOf(path) + SERIE_FILE;
-    const raw = await invoke<string | null>("read_optional_text_file", { path: seriePath }).catch(() => null);
-    const serie = raw === null ? undefined : normalizeSerie(raw);
-    const index = serie ? episodeIndex(serie, path) : -1;
-    if (index >= 0) {
-      await openSeries(seriePath, index);
+    const raw = await invoke<string | null>("read_optional_text_file", { path: seriePath }).catch(() => undefined);
+    const opening = episodeOpening(raw, path);
+    if (opening === "illisible") {
+      setStatus(`La série ${seriePath} est illisible : elle n'a pas été ouverte, et aucun de ses fichiers n'a été modifié.`, true);
+      return;
+    }
+    if (opening !== "texte") {
+      await openSeries(seriePath, opening);
       return;
     }
   }
