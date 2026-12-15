@@ -8,12 +8,12 @@ Ce dépôt contient le **prototype** : une version de travail qui sert à valide
 
 ## État du prototype
 
-Version 0.0.46, testée uniquement sous Debian 12 et 13 (XFCE, X11). Des paquets pour Windows et macOS sont publiés, mais ils n'ont pas encore été essayés sur ces systèmes.
+Version 0.0.47, testée uniquement sous Debian 12 et 13 (XFCE, X11). Des paquets pour Windows et macOS sont publiés, mais ils n'ont pas encore été essayés sur ces systèmes.
 
 Ce qui fonctionne :
 
 - **Écriture** d'un texte au format roman (chapitres en `#`, scènes en `##`), en Courier Prime, avec le compte des caractères et des mots.
-- **Format scénario** (première étape) : écriture en Fountain avec la mise en page d'un scénario dans l'éditeur, saisie d'un dialogue par la touche Tab, coupures de page et numéros de page, une fiche par scène au cork board, export `.fountain` avec sa page de titre, export PDF à la mise en page standard (A4, Courier Prime, intitulés de scène en gras, italique et gras de Fountain), aux mêmes coupures de page que l'éditeur.
+- **Format scénario** (première étape) : écriture en Fountain avec la mise en page d'un scénario dans l'éditeur, saisie d'un dialogue par la touche Tab, coupures de page et numéros de page, une fiche par scène au cork board, export `.fountain` avec sa page de titre, export PDF à la mise en page standard (A4, Courier Prime, intitulés de scène en gras, italique et gras de Fountain), aux mêmes coupures de page que l'éditeur ; export Final Draft (`.fdx`) avec la page de titre de la couverture, et ouverture d'un `.fdx` comme nouveau scénario (la page de titre, les numéros de scène, les notes et les révisions de Final Draft ne sont pas repris).
 - **Templates de scénario** : huit modèles de structure (trois actes, quatre actes, huit séquences, Save the Cat, voyage du héros, Truby, cinq actes, Kishōtenketsu), choisis à la création d'un scénario ou par Scénario > Modèle…, avec une longueur cible (110 pages par défaut, de 1 à 999). L'éditeur montre la consigne de chaque étape dans la marge de droite, en face de la page où elle commence, ou dans la page si la fenêtre est étroite ; Affichage > Afficher les consignes les masque. Le modèle est retenu pour chaque fichier, et son nom suit le format dans la barre. Les consignes ne font pas partie du texte et ne sont jamais exportées.
 - **Format théâtre** : une pièce en actes (`# ACTE I`) et en scènes (`## Scène 1`), avec une liste des personnages facultative ; Tab, Entrée et « ( » guident la saisie du nom, de la réplique et de la didascalie ; un bandeau en haut de l'éditeur et le pied de page disent l'acte et la scène en cours. Au cork board, une colonne par acte ; la pièce est renumérotée après chaque déplacement, ou par Théâtre > Renuméroter les actes et les scènes. Export en PDF, Word et OpenDocument, en manuscrit (Courier Prime) ou en édition (EB Garamond, A4 ou A5).
 - **Format nouvelle** : des scènes sans chapitres, avec un cork board d'une seule colonne.
@@ -31,7 +31,7 @@ Ce qui fonctionne :
 - **Paramètres** : thème clair ou sombre, police et taille du texte, apostrophe typographique (’) et espaces insécables à la frappe (avant ; ! ? : », après « et dans l'heure : 15 h 35), activées par défaut, écran affiché au lancement.
 - **Plein écran**, barre de menu native, fenêtre « À propos ».
 
-Ce qui n'existe pas encore : l'export Final Draft d'un scénario, les apparitions des personnages, les fiches de lieu, les notes, les objectifs d'écriture, l'historique des versions, la sauvegarde vers un cloud, l'import `.epub` et Final Draft.
+Ce qui n'existe pas encore : l'import et l'export Final Draft d'une série entière, les apparitions des personnages, les fiches de lieu, les notes, les objectifs d'écriture, l'historique des versions, la sauvegarde vers un cloud, l'import `.epub`.
 
 ## Comment installer
 
@@ -140,6 +140,7 @@ Le dernier script vérifie que la feuille de style respecte l'identité visuelle
 | `src/settings.ts` | réglages : valeurs, validation, stockage |
 | `src/recents.ts` | liste des textes récents |
 | `src/cover.ts` | page de couverture d'un scénario, page de titre Fountain |
+| `src/fdx.ts` | scénario Final Draft (`.fdx`) : export et import |
 | `src/fountain.ts` | scénario en Fountain : nature des lignes, découpage en scènes |
 | `src/pagination.ts` | découpage d'un scénario en pages, d'un texte page blanche en feuillets |
 | `src/dates.ts` | dates en toutes lettres, message d'enregistrement |
