@@ -809,6 +809,40 @@ fn read_optional_text_file(path: String) -> Result<Option<String>, String> {
     }
 }
 
+#[derive(serde::Deserialize)]
+struct SeriesFile {
+    name: String,
+    contents: String,
+}
+
+fn nom_sur(name: &str) -> bool {
+    !name.is_empty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")
+}
+
+/// Crée le dossier d'une série et y écrit tous ses fichiers ; renvoie le chemin de serie.json.
+#[tauri::command]
+fn create_series(parent: String, name: String, files: Vec<SeriesFile>) -> Result<String, String> {
+    if !nom_sur(&name) || !files.iter().all(|f| nom_sur(&f.name)) {
+        return Err("Nom de série ou de fichier invalide".into());
+    }
+    let dir = Path::new(&parent).join(&name);
+    // create_dir (et non create_dir_all) : échoue si le dossier existe, c'est voulu.
+    fs::create_dir(&dir).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::AlreadyExists {
+            format!("Le dossier {} existe déjà", dir.display())
+        } else {
+            e.to_string()
+        }
+    })?;
+    for file in &files {
+        if let Err(e) = fs::write(dir.join(&file.name), &file.contents) {
+            let _ = fs::remove_dir_all(&dir); // dossier qu'on vient de créer
+            return Err(e.to_string());
+        }
+    }
+    Ok(dir.join("serie.json").display().to_string())
+}
+
 #[tauri::command]
 fn write_text_file(path: String, contents: String) -> Result<(), String> {
     // Écriture dans un fichier voisin, puis renommage : une panne en cours
@@ -1078,6 +1112,7 @@ pub fn run() {
             read_optional_text_file,
             file_modified,
             write_text_file,
+            create_series,
             list_monospace_fonts,
             set_menu_item_enabled,
             set_menu_item_checked,
@@ -1090,6 +1125,36 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn create_series_refuse_un_dossier_existant() {
+        let parent = std::env::temp_dir().join(format!("schreibdrang-serie-a-{}", std::process::id()));
+        fs::create_dir_all(parent.join("Ma série")).unwrap();
+        let files = vec![SeriesFile { name: "serie.json".into(), contents: "{}".into() }];
+        let err = create_series(parent.display().to_string(), "Ma série".into(), files).unwrap_err();
+        assert!(err.contains("existe déjà"), "{err}");
+        assert_eq!(fs::read_dir(parent.join("Ma série")).unwrap().count(), 0);
+        fs::remove_dir_all(&parent).unwrap();
+    }
+
+    #[test]
+    fn create_series_ecrit_tous_les_fichiers() {
+        let parent = std::env::temp_dir().join(format!("schreibdrang-serie-b-{}", std::process::id()));
+        fs::create_dir_all(&parent).unwrap();
+        let files = vec![
+            SeriesFile { name: "serie.json".into(), contents: "{\"a\":1}".into() },
+            SeriesFile { name: "episode-1.json".into(), contents: "un".into() },
+        ];
+        let path = create_series(parent.display().to_string(), "S".into(), files).unwrap();
+        assert!(path.ends_with("serie.json"));
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}");
+        assert_eq!(fs::read_to_string(parent.join("S").join("episode-1.json")).unwrap(), "un");
+        // Un nom de fichier qui sort du dossier est refusé, sans rien créer.
+        let mauvais = vec![SeriesFile { name: "../x".into(), contents: "".into() }];
+        assert!(create_series(parent.display().to_string(), "T".into(), mauvais).is_err());
+        assert!(!parent.join("T").exists());
+        fs::remove_dir_all(&parent).unwrap();
+    }
 
     #[test]
     fn fichier_absent_ou_present() {
