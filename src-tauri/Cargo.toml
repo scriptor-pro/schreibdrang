@@ -1,6 +1,6 @@
 [package]
 name = "schreibdrang-prototype"
-version = "0.0.44"
+version = "0.0.45"
 description = "Prototype Tauri de Schreibdrang"
 authors = ["Baudouin Van Humbeeck <bvh@etik.com>"]
 edition = "2021"

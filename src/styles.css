@@ -280,10 +280,24 @@ body {
   color: var(--muted);
 }
 
-#version {
-  margin-left: auto;
-  font-size: 0.8125rem;
-  color: var(--muted);
+/* Format et nom de fichier forment une seule indication : un point les relie. */
+#format + #filename::before {
+  content: "·";
+  margin-right: 0.5rem;
+}
+
+/* Sur l'accueil, tant qu'il n'y a aucun texte, format, nom de fichier et
+   compteurs ne décriraient rien : ils sont masqués. */
+body.sans-texte :is(#format, #filename, #counts, #latency) {
+  display: none;
+}
+
+/* Le pied de page lui-même, tant qu'aucun message ne s'y affiche : son filet
+   ne séparerait rien. Aplati plutôt que retiré, pour que ses zones d'état
+   restent là et que les lecteurs d'écran annoncent le prochain message. */
+body.sans-texte #footer:not(:has(#export-status:not(:empty), #correction-status:not(:empty), #people-proposal:not([hidden]))) {
+  padding: 0;
+  border-top: 0;
 }
 
 main {
@@ -446,10 +460,6 @@ section[hidden] {
   resize: vertical;
 }
 
-#people input[type="checkbox"] {
-  accent-color: var(--accent);
-}
-
 .people-functions {
   border: 1px solid var(--ink);
   margin: 0 0 0.5rem;
@@ -460,6 +470,9 @@ section[hidden] {
 
 .people-functions legend {
   padding: 0 0.25rem;
+  /* Le cadre est en flex : sans cela, WebKitGTK étire le titre sur toute la
+     largeur, et l'encoche du filet avec lui. */
+  align-self: flex-start;
   font-size: 0.875rem;
 }
 
@@ -700,7 +713,7 @@ body.whole-screen #home {
 }
 
 #format-dialog {
-  width: 40rem;
+  width: min(40rem, 92vw);
 }
 
 #model-dialog {
@@ -990,7 +1003,9 @@ dialog {
   background: var(--bg);
   border: 3px solid var(--ink);
   padding: 1.5rem;
-  min-width: 26rem;
+  /* Jamais plus large que la fenêtre, même avec le texte agrandi à 200 %. */
+  min-width: min(26rem, 92vw);
+  max-width: 94vw;
   max-height: calc(100vh - 2rem);
   overflow-y: auto;
 }
@@ -1035,14 +1050,24 @@ dialog legend,
   text-transform: uppercase;
 }
 
+/* Titre d'un sous-groupe dans un cadre : détaché de ce qui précède, collé à
+   ce qu'il annonce. */
+dialog fieldset p.label {
+  margin: 0.75rem 0 0;
+}
+
 dialog legend {
   padding: 0 0.5rem;
+  /* Le cadre est en flex : sans cela, WebKitGTK étire le titre sur toute la
+     largeur, et l'encoche du filet avec lui. */
+  align-self: flex-start;
 }
 
 dialog label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0 0.5rem;
   min-height: 28px;
 }
 
@@ -1057,14 +1082,21 @@ dialog fieldset[hidden] {
 
 /* Explication d'un choix, sous son libellé. */
 dialog label small {
-  display: block;
-  margin-left: 1.75rem;
+  flex-basis: 100%;
+  /* Alignée sur le libellé : la case (1em du libellé, 0,9375rem), puis l'écart. */
+  margin: 0 0 0.25rem calc(0.9375rem + 0.5rem);
   color: var(--muted);
   font-size: 0.875rem;
 }
 
+/* Cases et boutons radio à la taille du texte : ils grandissent avec lui. */
 dialog input[type="radio"],
-dialog input[type="checkbox"] {
+dialog input[type="checkbox"],
+#people input[type="checkbox"] {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  margin: 0;
   accent-color: var(--accent);
 }
 
@@ -1121,7 +1153,7 @@ dialog .field input[aria-invalid="true"] {
 }
 
 #cover-dialog {
-  width: 38rem;
+  width: min(38rem, 92vw);
 }
 
 .cover-author .label {
@@ -1179,6 +1211,7 @@ dialog input[type="number"] {
 
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 select:focus-visible,
 .card:focus-visible,
 .chapter h2:focus-visible {

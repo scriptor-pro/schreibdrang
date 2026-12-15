@@ -2046,6 +2046,7 @@ function show(which: "home" | "text" | "board") {
     });
   }
   for (const button of [btnSave, btnSaveAs, btnExport]) button.disabled = nothingToSave();
+  document.body.classList.toggle("sans-texte", nothingToSave());
   if (which !== "text") view.contentDOM.blur();
   // Le focus clavier arrive sur l'action principale de l'accueil, ou sur le
   // premier chapitre du cork board.
