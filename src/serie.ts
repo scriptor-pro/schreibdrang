@@ -1,0 +1,84 @@
+// Série : un dossier contenant serie.json et un fichier par épisode.
+// Module pur (aucun accès à la page ni à Tauri), comme fiches.ts.
+
+export type Forme = "scenario" | "feuilleton";
+export interface Episode { file: string; title: string }
+export interface Serie {
+  version: 1;
+  title: string;
+  forme: Forme;
+  episodes: Episode[]; // dans l'ordre ; numéro = index + 1
+  last: number; // index du dernier épisode ouvert
+  model: string; // scénario : même valeur que Choice.model ; "" = sans modèle
+  target: number; // scénario : longueur cible en pages
+}
+
+export const SERIE_FILE = "serie.json";
+export const SERIE_SHEETS = "personnages.json";
+export const MIN_EPISODES = 1, MAX_EPISODES = 99, DEFAULT_EPISODES = 6, DEFAULT_TARGET = 52;
+
+export function episodeFileName(number: number, forme: Forme): string {
+  return `episode-${String(number).padStart(2, "0")}.${forme === "scenario" ? "fountain" : "md"}`;
+}
+
+export function newSerie(title: string, forme: Forme, count: number, model: string, target: number): Serie {
+  const n = Math.min(MAX_EPISODES, Math.max(MIN_EPISODES, Math.floor(count) || MIN_EPISODES));
+  const episodes = Array.from({ length: n }, (_, i) => ({ file: episodeFileName(i + 1, forme), title: "" }));
+  return { version: 1, title, forme, episodes, last: 0, model, target };
+}
+
+export function folderName(title: string): string {
+  const slug = title
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "serie";
+}
+
+export function normalizeSerie(raw: string): Serie | undefined {
+  let o: any;
+  try {
+    o = JSON.parse(raw);
+  } catch {
+    return undefined;
+  }
+  if (!o || o.version !== 1 || !Array.isArray(o.episodes)) return undefined;
+  if (o.forme !== "scenario" && o.forme !== "feuilleton") return undefined;
+  // Un nom de fichier ne doit jamais sortir du dossier de la série.
+  const episodes: Episode[] = o.episodes
+    .filter((e: any) => e && typeof e.file === "string" && e.file !== "" && !/[\/\\]/.test(e.file))
+    .map((e: any) => ({ file: e.file, title: typeof e.title === "string" ? e.title : "" }));
+  const last = Number.isInteger(o.last) && o.last >= 0 && o.last < episodes.length ? o.last : 0;
+  return {
+    version: 1,
+    title: typeof o.title === "string" ? o.title : "",
+    forme: o.forme,
+    episodes,
+    last,
+    model: typeof o.model === "string" ? o.model : "",
+    target: typeof o.target === "number" && o.target > 0 ? o.target : DEFAULT_TARGET,
+  };
+}
+
+export function serializeSerie(serie: Serie): string {
+  return JSON.stringify(serie, null, 2) + "\n";
+}
+
+export function episodeFormat(forme: Forme): "scenario" | "nouvelle" {
+  return forme === "scenario" ? "scenario" : "nouvelle";
+}
+
+export function episodeHeading(serie: Serie, index: number): string {
+  const title = serie.episodes[index]?.title ?? "";
+  return `Épisode ${index + 1}` + (title ? ` : ${title}` : "");
+}
+
+export function exportTitle(serie: Serie, index: number): string {
+  return `${serie.title} — ${episodeHeading(serie, index)}`;
+}
+
+export function dirOf(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+}

@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  dirOf, episodeFileName, episodeFormat, episodeHeading, exportTitle, folderName,
+  newSerie, normalizeSerie, serializeSerie,
+} from "../src/serie.ts";
+
+test("newSerie crée les épisodes d'un scénario", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "save-the-cat", 52);
+  assert.equal(s.version, 1);
+  assert.equal(s.last, 0);
+  assert.deepEqual(s.episodes, [
+    { file: "episode-01.fountain", title: "" },
+    { file: "episode-02.fountain", title: "" },
+    { file: "episode-03.fountain", title: "" },
+  ]);
+});
+
+test("newSerie crée les épisodes d'un feuilleton", () => {
+  const s = newSerie("Le Santo", "feuilleton", 2, "", 52);
+  assert.deepEqual(s.episodes.map((e) => e.file), ["episode-01.md", "episode-02.md"]);
+});
+
+test("newSerie borne le nombre d'épisodes", () => {
+  assert.equal(newSerie("x", "scenario", 0, "", 52).episodes.length, 1);
+  assert.equal(newSerie("x", "scenario", 150, "", 52).episodes.length, 99);
+});
+
+test("folderName", () => {
+  assert.equal(folderName("Le Santo de San Lázaro"), "le-santo-de-san-lazaro");
+  assert.equal(folderName("L'Été — 2"), "l-ete-2");
+  assert.equal(folderName("???"), "serie");
+});
+
+test("serializeSerie puis normalizeSerie rend un objet égal", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "save-the-cat", 52);
+  s.episodes[1].title = "La procession";
+  s.last = 2;
+  const text = serializeSerie(s);
+  assert.ok(text.endsWith("\n"));
+  assert.ok(text.includes('\n  "title"'));
+  assert.deepEqual(normalizeSerie(text), s);
+});
+
+test("normalizeSerie refuse ce qui est illisible", () => {
+  assert.equal(normalizeSerie("pas du json"), undefined);
+  assert.equal(normalizeSerie('{"version":2,"title":"x","forme":"scenario","episodes":[]}'), undefined);
+  assert.equal(normalizeSerie('{"version":1,"title":"x","forme":"scenario"}'), undefined);
+  assert.equal(normalizeSerie('{"version":1,"title":"x","forme":"autre","episodes":[]}'), undefined);
+});
+
+test("normalizeSerie corrige les valeurs hors limites ou absentes", () => {
+  const s = normalizeSerie(
+    '{"version":1,"title":"x","forme":"feuilleton","last":9,"episodes":[{"file":"a.md"},{"file":"../b.md"}]}',
+  );
+  assert.ok(s);
+  assert.equal(s.last, 0);
+  assert.deepEqual(s.episodes, [{ file: "a.md", title: "" }]);
+  assert.equal(s.model, "");
+  assert.equal(s.target, 52);
+});
+
+test("libellés d'épisode", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "", 52);
+  assert.equal(episodeHeading(s, 2), "Épisode 3");
+  s.episodes[2].title = "La procession";
+  assert.equal(episodeHeading(s, 2), "Épisode 3 : La procession");
+  assert.equal(exportTitle(s, 2), "Le Santo — Épisode 3 : La procession");
+  assert.equal(episodeFileName(3, "scenario"), "episode-03.fountain");
+  assert.equal(episodeFormat("scenario"), "scenario");
+  assert.equal(episodeFormat("feuilleton"), "nouvelle");
+});
+
+test("dirOf garde le séparateur final", () => {
+  assert.equal(dirOf("/a/b/serie.json"), "/a/b/");
+  assert.equal(dirOf("C:\\a\\serie.json"), "C:\\a\\");
+});
