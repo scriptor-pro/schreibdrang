@@ -148,3 +148,13 @@ test("fdx : types inconnus, saut de page, dialogue simultané, styles", () => {
   assert.equal(fdxToFountain([styled]), "Il _court_ ***vite***\n");
   assert.equal(fdxToFountain([]), "");
 });
+
+test("fdx : deux passages voisins de même style n'en font qu'un", () => {
+  const run = (text: string, bold: boolean, italic = false) => ({ text, bold, italic, underline: false });
+  assert.equal(fdxToFountain([{ ...para("Action", ""), runs: [run("Bon", true), run("jour", true), run(" toi.", false)] }]), "**Bonjour** toi.\n");
+});
+
+test("fdx : les caractères interdits en XML ne sont pas exportés", () => {
+  const fdx = screenplayToFdx("Un\u0001 saut\u000c ici.");
+  assert.match(fdx, /<Text>Un saut ici.<\/Text>/);
+});

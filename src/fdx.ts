@@ -21,8 +21,9 @@ const TYPE_OF: Partial<Record<LineKind, string>> = {
 
 const STYLE_OF: Record<PrintedRun["style"], string> = { "": "", b: "Bold", i: "Italic", bi: "Bold+Italic" };
 
+// Les caractères de contrôle, interdits en XML 1.0, rendraient le fichier illisible.
 function escapeXml(text: string): string {
-  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return text.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
 function textElement(text: string, style = ""): string {
@@ -90,7 +91,14 @@ export interface FdxParagraph {
 // Le texte d'un paragraphe en Fountain : les étoiles et les soulignés collent
 // au passage qu'ils entourent ; une étoile tapée est protégée.
 function fountainText(runs: FdxParagraph["runs"]): string {
-  return runs
+  // Final Draft coupe un passage gras en plusieurs <Text> (révisions, couleurs) : on les recolle.
+  const merged: FdxParagraph["runs"] = [];
+  for (const run of runs) {
+    const last = merged[merged.length - 1];
+    if (last && last.bold === run.bold && last.italic === run.italic && last.underline === run.underline) last.text += run.text;
+    else merged.push({ ...run });
+  }
+  return merged
     .map((run) => {
       const text = run.text.replace(/\*/g, "\\*");
       const stars = "*".repeat((run.bold ? 2 : 0) + (run.italic ? 1 : 0));
@@ -181,7 +189,8 @@ export function fdxToFountain(paragraphs: FdxParagraph[]): string {
 // Les paragraphes d'un fichier .fdx ; undefined si ce n'est pas un .fdx.
 // La page de titre et les réglages de Final Draft sont laissés de côté.
 export function readFdx(xml: string): FdxParagraph[] | undefined {
-  const doc = new DOMParser().parseFromString(xml, "application/xml");
+  // Une marque d'ordre des octets en tête empêcherait de lire la déclaration XML.
+  const doc = new DOMParser().parseFromString(xml.replace(/^\ufeff/, ""), "application/xml");
   const root = doc.documentElement;
   if (doc.getElementsByTagName("parsererror").length > 0 || root.nodeName !== "FinalDraft") return undefined;
   const content = [...root.children].find((child) => child.nodeName === "Content");
