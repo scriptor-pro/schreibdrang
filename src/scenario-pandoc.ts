@@ -27,7 +27,7 @@ const MARKS: Record<PrintedRun["style"], string> = { "": "", i: "*", b: "**", bi
 
 // Les caractères imprimés d'une ligne, sans marque Fountain ni espace au
 // début ou à la fin, regroupés en passages de même graisse.
-function printedRuns(text: string, kind: LineKind): PrintedRun[] {
+export function printedRuns(text: string, kind: LineKind): PrintedRun[] {
   const styles = printedStyles(text, kind);
   const kept: { character: string; style: PrintedRun["style"] }[] = [];
   for (let at = 0; at < text.length; at += 1) {
