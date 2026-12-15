@@ -769,6 +769,39 @@ const fountainEmphasis = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+// Dans un texte en Markdown, les « # » d'un titre sont cachés : le titre
+// reste en gras. Ils réapparaissent sur la ligne du curseur, pour être corrigés.
+const markdownHeadingMarks = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged || update.selectionSet) this.decorations = this.build(update.view);
+    }
+    build(view: EditorView): DecorationSet {
+      const { state } = view;
+      const edited = new Set<number>();
+      for (const range of state.selection.ranges) {
+        const last = state.doc.lineAt(range.to).number;
+        for (let number = state.doc.lineAt(range.from).number; number <= last; number += 1) edited.add(number);
+      }
+      const builder = new RangeSetBuilder<Decoration>();
+      for (const { from, to } of view.visibleRanges) {
+        for (let pos = from; pos <= to; ) {
+          const line = state.doc.lineAt(pos);
+          pos = line.to + 1;
+          const mark = /^#{1,6}[ \t]+(?=\S)/.exec(line.text);
+          if (mark && !edited.has(line.number)) builder.add(line.from, line.from + mark[0].length, HIDDEN_MARK);
+        }
+      }
+      return builder.finish();
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
+
 // Vrai si la ligne suit un nom de personnage ou une didascalie : c'est là
 // que s'écrit une didascalie ou une réplique.
 function afterCharacter(state: EditorState, lineNumber: number): boolean {
@@ -1171,7 +1204,7 @@ function createState(doc: string): EditorState {
       // sont du Markdown.
       currentFormat === "scenario"
         ? [consignesInMargin, screenplayLayout, consignesLayer, consignesPlace, dialogueEntry, fountainLines, fountainEmphasis, fountainTheme, pageBreakTheme, dialogueKeys, dialogueInput]
-        : [currentFormat === "theatre" ? playLanguage() : markdown(), syntaxHighlighting(textHighlight)],
+        : [currentFormat === "theatre" ? playLanguage() : [markdown(), markdownHeadingMarks], syntaxHighlighting(textHighlight)],
       // Une pièce : mise en forme de chaque ligne, saisie guidée, bandeau.
       currentFormat === "theatre" ? theatreExtension() : [],
       // Un texte vanilla se compte en feuillets, sur une feuille à sa mise en page.
