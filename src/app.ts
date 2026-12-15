@@ -2231,6 +2231,7 @@ window.addEventListener("keydown", (event) => {
       : key === "p" && event.shiftKey ? "people-list"
       : key === "f" && event.shiftKey ? "people-open"
       : key === "e" && event.shiftKey ? "series-panel"
+      : key === "b" && event.shiftKey ? "series-bible"
       : undefined;
     if (id) {
       event.preventDefault();
