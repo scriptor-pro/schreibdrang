@@ -55,7 +55,7 @@ import { NEW_PLAY, classifyPlay, parsePlay, playPosition, renumberChanges, renum
 import { playLanguage, theatreExtension } from "./theatre-editeur";
 import { playModel, playToEpub, playToPandoc } from "./theatre-pandoc";
 import { screenplayToEpub } from "./scenario-pandoc";
-import { screenplayToFdx } from "./fdx";
+import { fdxToFountain, readFdx, screenplayToFdx } from "./fdx";
 import type { PlayLayout, PlayPage } from "./theatre-pandoc";
 import { knownPlayExport, loadPlayExports, playExportKind, savePlayExports, withPlayExport } from "./theatre-exports";
 import {
@@ -2292,7 +2292,7 @@ const fileStatus = document.querySelector<HTMLSpanElement>("#export-status")!;
 
 const TEXT_FILTERS = [{ name: "Texte Markdown", extensions: ["md", "txt"] }];
 const FOUNTAIN_FILTERS = [{ name: "Scénario Fountain", extensions: ["fountain", "txt"] }];
-const OPEN_FILTERS = [{ name: "Texte, scénario, série ou document", extensions: ["md", "txt", "fountain", "json", "odt", "docx", "rtf"] }];
+const OPEN_FILTERS = [{ name: "Texte, scénario, série ou document", extensions: ["md", "txt", "fountain", "fdx", "json", "odt", "docx", "rtf"] }];
 
 function setStatus(message: string, error = false) {
   fileStatus.textContent = error ? `Erreur : ${message}` : message;
@@ -2439,6 +2439,27 @@ async function importPath(path: string, format: Format) {
   } catch (error) {
     setStatus(`l'import de ${name} a échoué (${error})`, true);
   }
+}
+
+// Importe un scénario Final Draft : traduit en Fountain, il devient un nouveau
+// scénario, pas encore enregistré. Le fichier .fdx n'est pas modifié.
+async function importFdx(path: string) {
+  const name = path.split(/[\\/]/).pop() ?? path;
+  let paragraphs;
+  try {
+    paragraphs = readFdx(await invoke<string>("read_text_file", { path }));
+  } catch {
+    paragraphs = undefined;
+  }
+  if (!paragraphs) {
+    setStatus(`l'import de ${name} a échoué (ce fichier n'est pas un scénario Final Draft .fdx)`, true);
+    return;
+  }
+  loadDocument(fdxToFountain(paragraphs), undefined, "scenario");
+  importName = importedName(path);
+  setDirty(true);
+  setStatus(`Importé de ${name} : enregistre ce scénario pour le garder. La page de titre n'est pas reprise : crée-la dans le menu Scénario.`);
+  fileStatus.title = path;
 }
 
 // Ouvre une série sur l'épisode indiqué, ou sur le dernier ouvert. Renvoie faux
@@ -2629,6 +2650,10 @@ async function openDocument() {
   const name = path.split(/[\\/]/).pop() ?? path;
   if (name === SERIE_FILE) {
     await openSeries(path);
+    return;
+  }
+  if (/\.fdx$/i.test(path)) {
+    await importFdx(path);
     return;
   }
   if (/\.json$/i.test(path)) {
