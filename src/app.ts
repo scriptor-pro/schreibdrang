@@ -288,7 +288,6 @@ let currentSeries: { serie: Serie; dir: string; index: number } | undefined;
 // Titre et œuvre d'origine saisis pour la couverture du scénario affiché.
 let coverTitle = "";
 let coverSource = "";
-// Dans une série : la ligne « Épisode 3 : … » de la page de titre.
 
 const formatEl = document.querySelector<HTMLSpanElement>("#format")!;
 
@@ -1748,13 +1747,13 @@ async function loadFiches(path: string | undefined) {
   if (peopleEnabled()) openingProposals();
 }
 
-// Écrit les fiches à côté du texte ; une erreur ne défait pas l'enregistrement du texte.
-// Renvoie false si les fiches n'ont pas été écrites alors qu'elles devaient l'être.
 // La ligne « Épisode N : … » de la page de titre, calculée à l'usage : le titre de l'épisode ouvert peut changer.
 function currentCoverSubtitle(): string {
   return currentSeries ? episodeHeading(currentSeries.serie, currentSeries.index) : "";
 }
 
+// Écrit les fiches à côté du texte ; une erreur ne défait pas l'enregistrement du texte.
+// Renvoie false si les fiches n'ont pas été écrites alors qu'elles devaient l'être.
 async function writeFiches(path: string): Promise<boolean> {
   // Enregistré sous un autre nom : le fichier illisible reste où il est, et
   // les fiches sont rétablies pour le nouveau texte.
