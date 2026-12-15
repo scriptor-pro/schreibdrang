@@ -20,7 +20,7 @@ import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FORMAT_NAMES, recentsList, renderRecents } from "./home";
 import { parseDocument, parseNovella, serializeDocument } from "./outline";
 import { fileKind, importedName, knownChoice, knownFormat, loadChoices, loadTexts, saveChoices, saveTexts, withChoice, withFormat, withRecents } from "./textes";
-import { NO_MODEL, TEMPLATES, choiceMessage, consignesByPage, findTemplate, normalizeChoice, shownConsignes } from "./templates";
+import { NO_MODEL, TEMPLATES, choiceMessage, consignesByPage, findTemplate, normalizeChoice, normalizeTarget, shownConsignes } from "./templates";
 import type { Choice, Consigne } from "./templates";
 import type { Chapter, Scene } from "./outline";
 import { MAX_SIZE, MIN_SIZE, applySettings, loadSettings, normalizeSettings, saveSettings } from "./settings";
@@ -82,6 +82,8 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
+import { DEFAULT_EPISODES, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeIndex, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 
 // Les réglages ont déjà été appliqués par main.ts.
@@ -278,6 +280,10 @@ let currentChoice: Choice = NO_MODEL;
 // garde les siens en mémoire, sans les appliquer.
 let currentSetup: PageSetup = { ...DEFAULT_SETUP };
 
+// Série dont le texte affiché est un épisode : son contenu, son dossier et le
+// rang de l'épisode. Indéfinie pour un texte ordinaire.
+let currentSeries: { serie: Serie; dir: string; index: number } | undefined;
+
 // Titre et œuvre d'origine saisis pour la couverture du scénario affiché.
 let coverTitle = "";
 let coverSource = "";
@@ -286,6 +292,13 @@ const formatEl = document.querySelector<HTMLSpanElement>("#format")!;
 
 // La barre dit le format, suivi du nom du modèle pour un scénario qui en a un.
 function refreshFormatLabel() {
+  // Dans une série : sa forme et son titre, le nom de l'épisode tenant lieu de nom de fichier.
+  if (currentSeries) {
+    const title = document.createElement("em");
+    title.textContent = currentSeries.serie.title;
+    formatEl.replaceChildren(`Série ${currentSeries.serie.forme === "scenario" ? "scénario" : "feuilleton"} · `, title);
+    return;
+  }
   formatEl.textContent = `Format ${FORMAT_NAMES[currentFormat]}`;
   const template = currentFormat === "scenario" ? findTemplate(currentChoice.model) : undefined;
   if (!template) return;
@@ -315,16 +328,22 @@ function setFormat(format: Format) {
 }
 
 // Un fichier .fountain est toujours un scénario : son format ne se change pas.
+// Un épisode a la forme de sa série, et reste dans son dossier.
 function refreshFormatMenu() {
-  const fixed = currentPath !== undefined && fileKind(currentPath) === "fountain";
+  const fixed = currentSeries !== undefined || (currentPath !== undefined && fileKind(currentPath) === "fountain");
   invoke("set_menu_item_enabled", { id: "file-format", enabled: !fixed }).catch((error) => {
+    setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
+  });
+  invoke("set_menu_item_enabled", { id: "file-save-as", enabled: !currentSeries }).catch((error) => {
     setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
   });
 }
 
 function setDirty(value: boolean) {
   dirty = value;
-  const name = currentPath ? currentPath.split(/[\\/]/).pop()! : "Sans titre";
+  const name = currentSeries
+    ? episodeHeading(currentSeries.serie, currentSeries.index)
+    : currentPath ? currentPath.split(/[\\/]/).pop()! : "Sans titre";
   const label = dirty ? `${name} (modifié)` : name;
   if (filenameEl.textContent !== label) filenameEl.textContent = label;
   filenameEl.title = currentPath ?? "";
@@ -1616,6 +1635,11 @@ function openingProposals() {
 // écrasé : les fiches de ce texte restent alors en lecture seule.
 let fichesGeneration = 0;
 
+// Les fiches d'une série sont communes à tous ses épisodes.
+function fichesPath(textPath: string): string {
+  return currentSeries ? currentSeries.dir + SERIE_SHEETS : sidecarPath(textPath);
+}
+
 async function loadFiches(path: string | undefined) {
   const generation = ++fichesGeneration;
   currentFiches = emptySheetsFile();
@@ -1626,7 +1650,7 @@ async function loadFiches(path: string | undefined) {
   proposeInFooter(undefined);
   if (panel.isOpen()) panel.close();
   if (path) {
-    const sidecar = sidecarPath(path);
+    const sidecar = fichesPath(path);
     try {
       const raw = await invoke<string | null>("read_optional_text_file", { path: sidecar });
       if (generation !== fichesGeneration) return;
@@ -1658,14 +1682,14 @@ async function loadFiches(path: string | undefined) {
 async function writeFiches(path: string): Promise<boolean> {
   // Enregistré sous un autre nom : le fichier illisible reste où il est, et
   // les fiches sont rétablies pour le nouveau texte.
-  if (fichesBlocked && sidecarPath(path) !== blockedSidecar) {
+  if (fichesBlocked && fichesPath(path) !== blockedSidecar) {
     fichesBlocked = false;
     refreshPeopleMenu();
   }
   if (fichesBlocked) return false;
   const file = currentFiches;
   if (!fichesToWrite && file.personnages.length === 0 && file.ecartes.length === 0 && file.listeTenue === null) return true;
-  const sidecar = sidecarPath(path);
+  const sidecar = fichesPath(path);
   try {
     await invoke("write_text_file", { path: sidecar, contents: serializeSheets(file) });
     fichesToWrite = true;
@@ -2046,6 +2070,8 @@ function show(which: "home" | "text" | "board") {
     });
   }
   for (const button of [btnSave, btnSaveAs, btnExport]) button.disabled = nothingToSave();
+  // Une série ne change pas de dossier.
+  if (currentSeries) btnSaveAs.disabled = true;
   document.body.classList.toggle("sans-texte", nothingToSave());
   if (which !== "text") view.contentDOM.blur();
   // Le focus clavier arrive sur l'action principale de l'accueil, ou sur le
@@ -2148,7 +2174,7 @@ const fileStatus = document.querySelector<HTMLSpanElement>("#export-status")!;
 
 const TEXT_FILTERS = [{ name: "Texte Markdown", extensions: ["md", "txt"] }];
 const FOUNTAIN_FILTERS = [{ name: "Scénario Fountain", extensions: ["fountain", "txt"] }];
-const OPEN_FILTERS = [{ name: "Texte, scénario ou document", extensions: ["md", "txt", "fountain", "odt", "docx", "rtf"] }];
+const OPEN_FILTERS = [{ name: "Texte, scénario, série ou document", extensions: ["md", "txt", "fountain", "json", "odt", "docx", "rtf"] }];
 
 function setStatus(message: string, error = false) {
   fileStatus.textContent = error ? `Erreur : ${message}` : message;
@@ -2178,8 +2204,11 @@ function rememberSetup(path: string) {
   saveSetups(setups);
 }
 
+// Une série est retenue comme une seule entrée, par son serie.json.
 function rememberRecent(path: string) {
-  recents = addRecent(recents, path, currentFormat, new Date());
+  const series = currentSeries;
+  if (series) path = series.dir + SERIE_FILE;
+  recents = addRecent(recents, path, currentFormat, new Date(), series && { forme: series.serie.forme, title: series.serie.title });
   saveRecents(recents);
   texts = withFormat(texts, path, currentFormat);
   saveTexts(texts);
@@ -2192,8 +2221,9 @@ function forgetRecent(path: string) {
 
 // Remplace le texte affiché. Un nouvel état, plutôt qu'un remplacement du
 // texte : l'historique d'annulation repart de zéro et Ctrl + Z ne ramène pas
-// l'ancien texte.
-function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice) {
+// l'ancien texte. Hors série, series est omis : le texte n'est plus un épisode.
+function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice, series?: typeof currentSeries) {
+  currentSeries = series;
   movedHeading = undefined;
   movedAt = undefined;
   // Le choix d'un fichier est celui que l'app a retenu ; un texte neuf apporte le sien.
@@ -2290,10 +2320,74 @@ async function importPath(path: string, format: Format) {
   }
 }
 
+// Ouvre une série sur l'épisode indiqué, ou sur le dernier ouvert. Renvoie faux
+// si la série n'a pas pu être ouverte ; rien n'est alors modifié.
+async function openSeries(seriePath: string, index?: number): Promise<boolean> {
+  let raw: string;
+  try {
+    raw = await invoke<string>("read_text_file", { path: seriePath });
+  } catch (error) {
+    forgetRecent(seriePath);
+    setStatus(`l'ouverture de ${seriePath} a échoué (${error})`, true);
+    return false;
+  }
+  const serie = normalizeSerie(raw);
+  if (!serie || !serie.episodes[index ?? serie.last]) {
+    setStatus(`La série ${seriePath} est illisible : elle n'a pas été ouverte, et aucun de ses fichiers n'a été modifié.`, true);
+    return false;
+  }
+  const dir = dirOf(seriePath);
+  const episode = index ?? serie.last;
+  const path = dir + serie.episodes[episode].file;
+  try {
+    const text = await invoke<string>("read_text_file", { path });
+    // La série est posée avant le chargement : les fiches lues sont celles de la série.
+    loadDocument(text, path, episodeFormat(serie.forme), { model: serie.model, target: serie.target }, { serie, dir, index: episode });
+  } catch (error) {
+    setStatus(`l'ouverture de ${path} a échoué (${error})`, true);
+    return false;
+  }
+  rememberRecent(seriePath);
+  setStatus(`Ouvert : ${path}`);
+  return true;
+}
+
+// Renvoie true si serie.json a été écrit.
+async function writeSerie(): Promise<boolean> {
+  if (!currentSeries) return true;
+  const path = currentSeries.dir + SERIE_FILE;
+  try {
+    await invoke("write_text_file", { path, contents: serializeSerie(currentSeries.serie) });
+    return true;
+  } catch (error) {
+    setStatus(`la série n'a pas pu être enregistrée dans ${path} (${error})`, true);
+    return false;
+  }
+}
+
 async function openDocument() {
   const path = await open({ title: "Ouvrir un texte", multiple: false, filters: OPEN_FILTERS });
   if (typeof path !== "string") return;
   const name = path.split(/[\\/]/).pop() ?? path;
+  if (name === SERIE_FILE) {
+    await openSeries(path);
+    return;
+  }
+  if (/\.json$/i.test(path)) {
+    setStatus("Ce fichier n'est pas une série Schreibdrang.", true);
+    return;
+  }
+  // Un épisode cité par le serie.json de son dossier ouvre la série sur cet épisode.
+  if (/\.(fountain|md)$/i.test(path)) {
+    const seriePath = dirOf(path) + SERIE_FILE;
+    const raw = await invoke<string | null>("read_optional_text_file", { path: seriePath }).catch(() => null);
+    const serie = raw === null ? undefined : normalizeSerie(raw);
+    const index = serie ? episodeIndex(serie, path) : -1;
+    if (index >= 0) {
+      await openSeries(seriePath, index);
+      return;
+    }
+  }
   if (fileKind(path) === "import") {
     askFormat("Importer un document", `« ${name} » va être converti en texte. Choisis son format.`, "roman", (format) => importPath(path, format));
   } else if (knownFormat(texts, path)) {
@@ -2323,8 +2417,9 @@ async function writeDocument(path: string): Promise<boolean> {
     rememberRecent(path);
     // Le choix d'un scénario pas encore enregistré s'attache ici à son fichier,
     // et suit « Enregistrer sous… ». Un texte qui n'est plus un scénario garde
-    // le sien, et n'hérite pas de celui d'un fichier qu'il remplace.
-    rememberChoice(path);
+    // le sien, et n'hérite pas de celui d'un fichier qu'il remplace. Celui
+    // d'un épisode est dans serie.json.
+    if (!currentSeries) rememberChoice(path);
     // De même pour la mise en page d'un texte vanilla.
     rememberSetup(path);
     // De même pour le dictionnaire et les remarques ignorées du texte.
@@ -2334,8 +2429,12 @@ async function writeDocument(path: string): Promise<boolean> {
     setStatus(savedMessage(now, now, path));
     // Le chemin complet reste lisible au survol.
     fileStatus.title = path;
-    // Les fiches suivent le texte, dans un fichier à côté de lui.
-    return await writeFiches(path);
+    // Les fiches suivent le texte, dans un fichier à côté de lui. La série
+    // retient l'épisode enregistré : elle se rouvrira sur lui.
+    const fiches = await writeFiches(path);
+    if (!currentSeries) return fiches;
+    currentSeries.serie.last = currentSeries.index;
+    return (await writeSerie()) && fiches;
   } catch (error) {
     setStatus(`l'enregistrement a échoué (${error})`, true);
     return false;
@@ -2344,6 +2443,10 @@ async function writeDocument(path: string): Promise<boolean> {
 
 async function saveDocumentAs(): Promise<boolean> {
   if (document.querySelector("dialog[open]")) return false;
+  if (currentSeries) {
+    setStatus("Un épisode s'enregistre dans le dossier de sa série : « Enregistrer sous… » n'est pas disponible.");
+    return false;
+  }
   const path = await save({
     title: "Enregistrer le texte sous",
     defaultPath: currentPath ?? `${importName ?? "sans-titre"}${currentFormat === "scenario" ? ".fountain" : ".md"}`,
@@ -2626,9 +2729,10 @@ exportDialog.addEventListener("close", async () => {
 recentsList.addEventListener("click", (event) => {
   const path = (event.target as Element).closest<HTMLButtonElement>("button.recent")?.dataset.path;
   if (!path) return;
+  const series = recents.find((recent) => recent.path === path)?.serie;
   confirmDiscard("Ouvrir un texte", "Abandonner et ouvrir", async () => {
     // Un fichier disparu sort de la liste : l'accueil est redessiné.
-    if (!(await openPath(path))) renderRecents(recents);
+    if (!(await (series ? openSeries(path) : openPath(path)))) renderRecents(recents);
   });
 });
 
@@ -2651,6 +2755,7 @@ for (const item of homeFormats.children) {
   formatChoices.append(copy);
 }
 
+const serieCard = formatChoices.querySelector<HTMLButtonElement>('button[data-format="serie"]')!.parentElement!;
 const formatTitle = document.querySelector<HTMLHeadingElement>("#format-title")!;
 const formatMessage = document.querySelector<HTMLParagraphElement>("#format-message")!;
 
@@ -2669,6 +2774,8 @@ function askFormat(title: string, message: string, proposed: Format | undefined,
     if (button.dataset.format === proposed) button.setAttribute("aria-current", "true");
     else button.removeAttribute("aria-current");
   }
+  // La carte Série ne sert qu'à créer : un fichier existant n'en devient pas une.
+  serieCard.hidden = action !== requestNewDocument;
   formatDialog.showModal();
   formatChoices.querySelector<HTMLButtonElement>(`button[data-format="${proposed}"]`)?.focus();
 }
@@ -2680,6 +2787,10 @@ function chooseNewDocument() {
 // Fichier > Format du texte… : le format du texte affiché change, le texte
 // lui-même reste tel quel. L'historique d'annulation repart de zéro.
 function chooseFormat() {
+  if (currentSeries) {
+    setStatus("Un épisode a la forme de sa série : son format ne se change pas.");
+    return;
+  }
   if (currentPath !== undefined && fileKind(currentPath) === "fountain") {
     setStatus("Un fichier .fountain est toujours un scénario : son format ne se change pas.");
     return;
@@ -2705,7 +2816,8 @@ function chooseFormat() {
 // répond à la question posée.
 homeFormats.addEventListener("click", (event) => {
   const button = (event.target as Element).closest<HTMLButtonElement>("button[data-format]");
-  if (button) requestNewDocument(button.dataset.format as Format);
+  if (button?.dataset.format === "serie") requestNewSeries();
+  else if (button) requestNewDocument(button.dataset.format as Format);
 });
 
 formatChoices.addEventListener("click", (event) => {
@@ -2714,7 +2826,8 @@ formatChoices.addEventListener("click", (event) => {
   const action = formatAction;
   formatAction = undefined;
   formatDialog.close();
-  action?.(button.dataset.format as Format);
+  if (button.dataset.format === "serie") requestNewSeries();
+  else action?.(button.dataset.format as Format);
 });
 
 
@@ -2730,7 +2843,7 @@ const modelChoices = document.querySelector<HTMLDivElement>("#model-choices")!;
 const modelTarget = document.querySelector<HTMLInputElement>("#model-target")!;
 const modelConfirm = document.querySelector<HTMLButtonElement>("#model-confirm")!;
 
-function modelOption(id: string, name: string, detail: string) {
+function modelOption(container: HTMLElement, id: string, name: string, detail: string) {
   const label = document.createElement("label");
   const radio = document.createElement("input");
   radio.type = "radio";
@@ -2748,11 +2861,15 @@ function modelOption(id: string, name: string, detail: string) {
     text.append(" ", small);
   }
   label.append(radio, text);
-  modelChoices.append(label);
+  container.append(label);
 }
 
-modelOption("", "Sans modèle", "");
-for (const template of TEMPLATES) modelOption(template.id, template.name, `${template.line} ${template.steps.length} étapes.`);
+// La boîte « Nouvelle série » propose les mêmes modèles.
+const seriesModels = document.querySelector<HTMLDivElement>("#series-models")!;
+for (const container of [modelChoices, seriesModels]) {
+  modelOption(container, "", "Sans modèle", "");
+  for (const template of TEMPLATES) modelOption(container, template.id, template.name, `${template.line} ${template.steps.length} étapes.`);
+}
 
 let modelAction: ((choice: Choice) => void) | undefined;
 
@@ -2782,13 +2899,95 @@ modelDialog.addEventListener("close", () => {
 function chooseModel() {
   askModel("Appliquer", currentChoice, (choice) => {
     currentChoice = choice;
-    if (currentPath) rememberChoice(currentPath);
+    // Le modèle d'une série vaut pour tous ses épisodes : il est écrit dans serie.json.
+    if (currentSeries) {
+      currentSeries.serie.model = choice.model;
+      currentSeries.serie.target = choice.target;
+      void writeSerie();
+    } else if (currentPath) rememberChoice(currentPath);
     refreshFormatLabel();
     refreshConsignes();
     setStatus(choiceMessage(choice, modelTarget.value));
     view.focus();
   });
 }
+
+// ---------------------------------------------------------------------------
+// Nouvelle série : un dossier, serie.json, personnages.json et les épisodes
+// ---------------------------------------------------------------------------
+
+const seriesDialog = document.querySelector<HTMLDialogElement>("#series-dialog")!;
+const seriesForm = seriesDialog.querySelector("form")!;
+const seriesError = document.querySelector<HTMLParagraphElement>("#series-error")!;
+const seriesName = document.querySelector<HTMLInputElement>("#series-name")!;
+const seriesCount = document.querySelector<HTMLInputElement>("#series-count")!;
+const seriesTarget = document.querySelector<HTMLInputElement>("#series-target")!;
+const seriesScenario = document.querySelector<HTMLDivElement>("#series-scenario")!;
+
+function seriesForme(): Forme {
+  return (seriesForm.elements.namedItem("forme") as RadioNodeList).value as Forme;
+}
+
+function showSeriesError(missing: boolean) {
+  seriesName.setAttribute("aria-invalid", String(missing));
+  seriesError.hidden = !missing;
+  seriesError.textContent = missing ? "Erreur : il manque le titre de la série." : "";
+}
+
+function requestNewSeries() {
+  confirmDiscard("Nouvelle série", "Effacer et créer", () => {
+    seriesForm.reset();
+    for (const radio of seriesModels.querySelectorAll<HTMLInputElement>("input")) radio.checked = radio.value === "";
+    seriesScenario.hidden = false;
+    showSeriesError(false);
+    seriesDialog.returnValue = "cancel";
+    seriesDialog.showModal();
+    seriesName.focus();
+  });
+}
+
+// Le modèle et la longueur cible ne valent que pour un scénario.
+seriesForm.addEventListener("change", () => {
+  seriesScenario.hidden = seriesForme() !== "scenario";
+});
+
+// Tant que le titre manque, la boîte reste ouverte et le dit.
+seriesForm.addEventListener("submit", (event) => {
+  const missing = seriesName.value.trim() === "";
+  showSeriesError(missing);
+  if (missing) {
+    event.preventDefault();
+    seriesName.focus();
+  }
+});
+
+document.querySelector<HTMLButtonElement>("#series-cancel")!.addEventListener("click", () => seriesDialog.close("cancel"));
+
+seriesDialog.addEventListener("close", async () => {
+  if (seriesDialog.returnValue !== "create") return;
+  const title = seriesName.value.trim();
+  const forme = seriesForme();
+  // Un nombre hors limites est ramené à la borne la plus proche ; un champ vide, à la valeur proposée.
+  const count = seriesCount.value.trim() ? Number(seriesCount.value) : DEFAULT_EPISODES;
+  const model = forme === "scenario" ? (seriesModels.querySelector<HTMLInputElement>("input:checked")?.value ?? "") : "";
+  const target = seriesTarget.value.trim() ? normalizeTarget(seriesTarget.value) : SERIE_TARGET;
+  const parent = await open({ directory: true, title: "Où ranger la série ?" });
+  if (typeof parent !== "string") return;
+  const serie = newSerie(title, forme, count, model, target);
+  const files = [
+    { name: SERIE_FILE, contents: serializeSerie(serie) },
+    { name: SERIE_SHEETS, contents: serializeSheets(emptySheetsFile()) },
+    ...serie.episodes.map((episode) => ({ name: episode.file, contents: "" })),
+  ];
+  let seriePath: string;
+  try {
+    seriePath = await invoke<string>("create_series", { parent, name: folderName(title), files });
+  } catch (error) {
+    setStatus(String(error), true);
+    return;
+  }
+  if (await openSeries(seriePath, 0)) setStatus(`Série créée : ${dirOf(seriePath)}`);
+});
 
 // ---------------------------------------------------------------------------
 // Mise en page d'un texte vanilla : Fichier > Mise en page…
@@ -3443,7 +3642,7 @@ listen<string>("menu", (event) => runAction(event.payload));
 // ce texte ne peut pas être rouvert, l'accueil s'affiche avec l'erreur.
 async function start() {
   const last = settings.startup === "dernier" ? recents[0] : undefined;
-  if (!last || !(await openPath(last.path))) show("home");
+  if (!last || !(await (last.serie ? openSeries(last.path) : openPath(last.path)))) show("home");
 }
 
 start();

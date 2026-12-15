@@ -716,21 +716,26 @@ body.whole-screen #home {
   width: min(40rem, 92vw);
 }
 
-#model-dialog {
+#model-dialog,
+#series-dialog {
   width: min(42rem, 92vw);
 }
 
 /* Le nom du modèle, puis sa présentation en texte secondaire. */
-#model-choices label {
+#model-choices label,
+#series-models label {
   align-items: baseline;
 }
 
-#model-choices small {
+#model-choices small,
+#series-models small {
   font-size: 0.8125rem;
   color: var(--muted);
 }
 
 #model-target,
+#series-count,
+#series-target,
 #layout-spacing {
   max-width: 8rem;
 }

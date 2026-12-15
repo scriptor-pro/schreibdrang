@@ -36,6 +36,7 @@
             <li><button type="button" class="format" id="format-scenario" data-format="scenario" data-icon="clapperboard"><strong>Scénario</strong> <small>format Fountain</small></button></li>
             <li><button type="button" class="format" id="format-theatre" data-format="theatre" data-icon="drama"><strong>Théâtre</strong> <small>actes et scènes</small></button></li>
             <li><button type="button" class="format" id="format-vanilla" data-format="vanilla" data-icon="file"><strong>Page blanche</strong> <small>texte libre, d'un seul tenant</small></button></li>
+            <li><button type="button" class="format" id="format-serie" data-format="serie" data-icon="tv"><strong>Série</strong> <small>épisodes et bible</small></button></li>
           </ul>
 
           <h2 class="label">Reprendre</h2>
@@ -222,6 +223,40 @@
         </fieldset>
         <div class="actions">
           <button type="submit" value="close" class="primary">Fermer</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="series-dialog" aria-labelledby="series-title" aria-describedby="series-message">
+      <!-- Sans contrôle du navigateur : l'app dit elle-même ce qui manque, et ramène un nombre hors limites à la borne la plus proche. -->
+      <form method="dialog" novalidate>
+        <h2 id="series-title">Nouvelle série</h2>
+        <p id="series-message">Une série est rangée dans un dossier : un fichier par épisode, et les fiches personnage communes à tous.</p>
+        <p id="series-error" class="error-message" role="alert" hidden></p>
+        <div class="field"><label for="series-name">Titre de la série</label><input type="text" id="series-name" name="title" autocomplete="off" aria-required="true" /></div>
+        <fieldset>
+          <legend>Forme</legend>
+          <label><input type="radio" name="forme" value="scenario" checked /> Scénario <small>Chaque épisode est un scénario, avec sa mise en page standard.</small></label>
+          <label><input type="radio" name="forme" value="feuilleton" /> Roman-feuilleton <small>Chaque épisode est un texte en prose, découpé en scènes.</small></label>
+        </fieldset>
+        <div class="field">
+          <label for="series-count">Nombre d'épisodes (de 1 à 99)</label>
+          <input type="number" id="series-count" name="count" min="1" max="99" step="1" value="6" />
+        </div>
+        <!-- Pour un scénario seulement. -->
+        <div id="series-scenario">
+          <fieldset>
+            <legend>Modèle</legend>
+            <!-- Les mêmes choix que la boîte « Modèle du scénario », ajoutés au lancement. -->
+            <div id="series-models"></div>
+          </fieldset>
+          <div class="field">
+            <label for="series-target">Longueur cible d'un épisode, en pages (de 1 à 999)</label>
+            <input type="number" id="series-target" name="target" min="1" max="999" step="1" value="52" />
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" id="series-cancel">Annuler</button>
+          <button type="submit" class="primary" value="create" id="series-confirm">Créer…</button>
         </div>
       </form>
     </dialog>

@@ -82,3 +82,9 @@ export function exportTitle(serie: Serie, index: number): string {
 export function dirOf(path: string): string {
   return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
 }
+
+// Rang de l'épisode que ce fichier est dans la série, ou -1 s'il n'en est pas un.
+export function episodeIndex(serie: Serie, path: string): number {
+  const name = path.slice(dirOf(path).length);
+  return serie.episodes.findIndex((episode) => episode.file === name);
+}

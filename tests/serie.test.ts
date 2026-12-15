@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  dirOf, episodeFileName, episodeFormat, episodeHeading, exportTitle, folderName,
+  dirOf, episodeFileName, episodeIndex, episodeFormat, episodeHeading, exportTitle, folderName,
   newSerie, normalizeSerie, serializeSerie,
 } from "../src/serie.ts";
 
@@ -81,4 +81,12 @@ test("normalizeSerie refuse un épisode invalide, même au milieu", () => {
     const raw = `{"version":1,"title":"x","forme":"feuilleton","episodes":[{"file":"a.md"},${bad},{"file":"c.md"}]}`;
     assert.equal(normalizeSerie(raw), undefined);
   }
+});
+
+test("episodeIndex reconnaît un fichier cité par la série, et lui seul", () => {
+  const s = newSerie("Le Santo", "scenario", 3, "", 52);
+  assert.equal(episodeIndex(s, "/home/moi/le-santo/episode-02.fountain"), 1);
+  assert.equal(episodeIndex(s, "C:\\series\\le-santo\\episode-03.fountain"), 2);
+  assert.equal(episodeIndex(s, "/home/moi/le-santo/episode-04.fountain"), -1);
+  assert.equal(episodeIndex(s, "/home/moi/le-santo/notes.md"), -1);
 });

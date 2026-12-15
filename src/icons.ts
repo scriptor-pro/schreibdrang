@@ -14,6 +14,7 @@ import maximize from "lucide-static/icons/maximize.svg?raw";
 import save from "lucide-static/icons/save.svg?raw";
 import saveAll from "lucide-static/icons/save-all.svg?raw";
 import text from "lucide-static/icons/text.svg?raw";
+import tv from "lucide-static/icons/tv.svg?raw";
 
 const ICONS = {
   book,
@@ -29,6 +30,7 @@ const ICONS = {
   save,
   "save-all": saveAll,
   text,
+  tv,
 };
 
 export type IconName = keyof typeof ICONS;
