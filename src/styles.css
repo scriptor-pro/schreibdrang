@@ -1254,6 +1254,10 @@ dialog .field {
   margin-bottom: 0.25rem;
 }
 
+dialog .field[hidden] {
+  display: none;
+}
+
 dialog .field input {
   width: 100%;
 }

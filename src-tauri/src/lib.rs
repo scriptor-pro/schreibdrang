@@ -245,7 +245,8 @@ fn reference_with_layout(source: &Path, target: &Path, layout: Layout) -> Result
     Ok(())
 }
 
-fn export(path: &Path, format: &str, markdown: &str, layout: Option<Layout>) -> Result<(), String> {
+/// `title` : le titre de l'EPUB, quand ce n'est pas le nom du fichier (épisode d'une série).
+fn export(path: &Path, format: &str, markdown: &str, layout: Option<Layout>, title: Option<&str>) -> Result<(), String> {
     let resources = resources_dir()?;
     // Le modèle de document : celui de l'app, ou sa copie à la mise en page
     // d'un texte vanilla.
@@ -295,10 +296,9 @@ fn export(path: &Path, format: &str, markdown: &str, layout: Option<Layout>) -> 
         "epub" => {
             // Un EPUB exige un titre : c'est le nom du fichier exporté. Chaque
             // chapitre (titre de niveau 1) y forme un fichier distinct.
-            let title = path
-                .file_stem()
-                .map(|stem| stem.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "Sans titre".to_string());
+            let title = title.map(str::to_string).unwrap_or_else(|| {
+                path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_else(|| "Sans titre".to_string())
+            });
             run_pandoc(
                 &with_superscripts(markdown),
                 path,
@@ -353,10 +353,10 @@ async fn import_document(path: String) -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn export_document(path: String, format: String, markdown: String, layout: Option<Layout>) -> Result<(), String> {
+async fn export_document(path: String, format: String, markdown: String, layout: Option<Layout>, title: Option<String>) -> Result<(), String> {
     // La conversion peut durer plusieurs dizaines de secondes : elle tourne
     // hors du fil principal pour ne pas figer l'interface.
-    tauri::async_runtime::spawn_blocking(move || export(Path::new(&path), &format, &markdown, layout))
+    tauri::async_runtime::spawn_blocking(move || export(Path::new(&path), &format, &markdown, layout, title.as_deref()))
         .await
         .map_err(|e| e.to_string())?
 }
@@ -501,6 +501,9 @@ struct Cover {
     /// Œuvre dont le scénario est l'adaptation ; vide s'il n'y en a pas.
     #[serde(default)]
     source: String,
+    /// Ligne imprimée telle quelle à la place de « d'après … » (épisode d'une série).
+    #[serde(default)]
+    subtitle: String,
     authors: Vec<Author>,
 }
 
@@ -654,7 +657,9 @@ fn cover_body(cover: &Cover) -> String {
 ",
         title = latex_escape(cover.title.trim()).to_uppercase(),
         author = join_names(&names),
-        source = if cover.source.trim().is_empty() {
+        source = if !cover.subtitle.trim().is_empty() {
+            format!("\\\\[2\\baselineskip]\n{}", latex_escape(cover.subtitle.trim()))
+        } else if cover.source.trim().is_empty() {
             String::new()
         } else {
             format!("\\\\[2\\baselineskip]\nd'après {}", latex_escape(cover.source.trim()))
@@ -1288,7 +1293,7 @@ mod tests {
     }
 
     fn cover(authors: Vec<Author>) -> Cover {
-        Cover { title: "Cent quatre-vingt-trois marches".into(), source: String::new(), authors }
+        Cover { title: "Cent quatre-vingt-trois marches".into(), source: String::new(), subtitle: String::new(), authors }
     }
 
     #[test]
@@ -1327,6 +1332,16 @@ mod tests {
         let tex = cover_tex(&adapted, Path::new("/polices"));
         assert!(tex.contains("Élise Kœnig\\\\[2\\baselineskip]\nd'après « Le Horla », de Guy de Maupassant\n\\end{center}"));
         assert!(!cover_tex(&cover(vec![author("A", "a@b.c")]), Path::new("/polices")).contains("d'après"));
+    }
+
+    #[test]
+    fn l_episode_remplace_l_oeuvre_d_origine() {
+        let mut episode = cover(vec![author("A", "a@b.c")]);
+        episode.source = "Une œuvre".into();
+        episode.subtitle = "Épisode 2 : La nuit".into();
+        let tex = cover_tex(&episode, Path::new("/polices"));
+        assert!(tex.contains("A\\\\[2\\baselineskip]\nÉpisode 2 : La nuit\n\\end{center}"));
+        assert!(!tex.contains("Une œuvre"));
     }
 
     // Demande XeLaTeX : la page est réellement composée.
@@ -1534,15 +1549,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("schreibdrang-test-export-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let text = "Un premier paragraphe.\n\nUn second paragraphe.\n";
-        export(&dir.join("texte.docx"), "docx", text, Some(LAYOUT)).unwrap();
+        export(&dir.join("texte.docx"), "docx", text, Some(LAYOUT), None).unwrap();
         let docx = fs::read(dir.join("texte.docx")).unwrap();
         assert!(entry(&docx, "word/document.xml").contains(r#"w:top="1134""#));
         assert!(entry(&docx, "word/styles.xml").contains(r#"w:line="360""#));
-        export(&dir.join("texte.odt"), "odt", text, Some(LAYOUT)).unwrap();
+        export(&dir.join("texte.odt"), "odt", text, Some(LAYOUT), None).unwrap();
         let odt = fs::read(dir.join("texte.odt")).unwrap();
         assert!(entry(&odt, "styles.xml").contains(r#"fo:margin-top="2cm""#));
         assert!(entry(&odt, "styles.xml").contains(r#"fo:line-height="150%""#));
-        export(&dir.join("texte.pdf"), "pdf", text, Some(LAYOUT)).unwrap();
+        export(&dir.join("texte.pdf"), "pdf", text, Some(LAYOUT), None).unwrap();
         assert!(fs::read(dir.join("texte.pdf")).unwrap().starts_with(b"%PDF"));
         fs::remove_dir_all(&dir).unwrap();
     }
@@ -1590,7 +1605,7 @@ mod tests {
     #[ignore]
     fn epub_roman_valide() {
         let path = epub_essais().join("roman.epub");
-        export(&path, "epub", &epub_source("roman.md"), None).unwrap();
+        export(&path, "epub", &epub_source("roman.md"), None, None).unwrap();
         if let Err(report) = epubcheck(&path) {
             panic!("EPUBCheck refuse roman.epub :\n{report}");
         }

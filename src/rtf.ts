@@ -366,7 +366,8 @@ function coverRtf(cover: Cover): { body: string; contact: string } {
     para("\\qc\\sa480", "\\u233\\'e9crit par"),
     para("\\qc", escapeText(joinNames(cover.authors.map((author) => author.name.trim())))),
   ];
-  if (cover.source.trim()) parts.push(para("\\qc\\sb480", `d'apr\\u232\\'e8s ${escapeText(cover.source.trim())}`));
+  if (cover.subtitle?.trim()) parts.push(para("\\qc\\sb480", escapeText(cover.subtitle.trim())));
+  else if (cover.source.trim()) parts.push(para("\\qc\\sb480", `d'apr\\u232\\'e8s ${escapeText(cover.source.trim())}`));
   const contact = cover.authors
     .map((author) => {
       const agent = `${author.agentFirstName.trim()} ${author.agentLastName.trim()}`.trim();

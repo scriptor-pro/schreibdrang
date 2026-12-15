@@ -82,7 +82,7 @@ import type { PeopleHost } from "./fiches-editeur";
 import { marginProposal, marginProposals, setMarginProposal } from "./fiches-marge";
 import { markdownToRtf, playToRtf, screenplayToRtf } from "./rtf";
 import type { MarginProposal } from "./fiches-marge";
-import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
+import { DEFAULT_EPISODES, adjacentEpisode, openableEpisode, DEFAULT_TARGET as SERIE_TARGET, SERIE_FILE, SERIE_SHEETS, dirOf, episodeFormat, episodeHeading, episodeOpening, exportTitle, folderName, newSerie, normalizeSerie, serializeSerie } from "./serie";
 import type { Forme, Serie } from "./serie";
 import { createPanel } from "./fiches-panneau";
 import { renderSeriesPanel } from "./serie-panneau";
@@ -288,6 +288,8 @@ let currentSeries: { serie: Serie; dir: string; index: number } | undefined;
 // Titre et œuvre d'origine saisis pour la couverture du scénario affiché.
 let coverTitle = "";
 let coverSource = "";
+// Dans une série : la ligne « Épisode 3 : … » de la page de titre.
+let coverSubtitle = "";
 
 const formatEl = document.querySelector<HTMLSpanElement>("#format")!;
 
@@ -2241,6 +2243,9 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
   currentTextData = path ? knownTextData(textsData, path) : emptyTextData();
   setFormat(format);
   ({ title: coverTitle, source: coverSource } = loadCover(path));
+  // Dans une série, la page de titre est celle de la série : son titre, puis l'épisode.
+  coverSubtitle = series ? episodeHeading(series.serie, series.index) : "";
+  if (series) coverTitle = series.serie.title;
   show("text");
   view.setState(createState(text));
   currentPath = path;
@@ -2693,7 +2698,13 @@ for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name=
 
 // Le nom proposé pour un export : celui du fichier, sans son extension.
 function exportName(): string {
+  if (currentSeries) return folderName(exportTitle(currentSeries.serie, currentSeries.index));
   return currentPath?.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? importName ?? (currentFormat === "scenario" ? "scenario" : currentFormat === "theatre" ? "piece" : "roman");
+}
+
+// Le titre des métadonnées d'un export : « Le Santo — Épisode 3 : La procession » dans une série.
+function exportMetaTitle(): string {
+  return currentSeries ? exportTitle(currentSeries.serie, currentSeries.index) : exportName();
 }
 
 // Texte d'un export Fountain : le scénario, précédé de la page de titre tirée
@@ -2702,14 +2713,14 @@ function exportName(): string {
 function fountainExport(): { text: string; titled: boolean } {
   const text = upperCaseSceneHeadings(view.state.doc.toString());
   if (hasTitlePage(text)) return { text, titled: true };
-  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource };
+  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: coverSubtitle };
   if (missingFields(cover).length) return { text, titled: false };
   return { text: `${titlePage(cover)}\n${text}`, titled: true };
 }
 
 // La couverture, si elle est complète : elle sert de page de titre au PDF.
 function completeCover(): Cover | undefined {
-  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource };
+  const cover = { ...loadCover(currentPath), title: coverTitle, source: coverSource, subtitle: coverSubtitle };
   return missingFields(cover).length ? undefined : cover;
 }
 
@@ -2761,7 +2772,7 @@ async function exportScreenplayPdf(path: string): Promise<string> {
 async function exportEpub(path: string, start: number): Promise<string> {
   const text = view.state.doc.toString();
   if (currentFormat === "theatre") {
-    const meta = { title: exportName(), authors: [], subtitle: null, titlePage: true };
+    const meta = { title: exportMetaTitle(), authors: [], subtitle: null, titlePage: true };
     await invoke("export_epub", { path, kind: "piece", markdown: playToEpub(text), meta });
   } else {
     const cover = completeCover();
@@ -2769,10 +2780,10 @@ async function exportEpub(path: string, start: number): Promise<string> {
       ? {
           title: cover.title,
           authors: cover.authors.map((author) => author.name),
-          subtitle: cover.source ? `D'après ${cover.source}` : null,
+          subtitle: cover.subtitle || (cover.source ? `D'après ${cover.source}` : null),
           titlePage: true,
         }
-      : { title: exportName(), authors: [], subtitle: null, titlePage: false };
+      : { title: exportMetaTitle(), authors: [], subtitle: null, titlePage: false };
     await invoke("export_epub", { path, kind: "scenario", markdown: screenplayToEpub(text), meta });
     if (!cover) return `Exporté sans page de titre : ${path}. Pour en avoir une, crée d'abord la page de couverture (menu Scénario).`;
   }
@@ -2833,7 +2844,7 @@ exportDialog.addEventListener("close", async () => {
     const fountain = format === "fountain" ? fountainExport() : undefined;
     // Une pièce en texte brut est écrite telle quelle, comme en Markdown.
     const route = currentFormat === "theatre" ? "md" : format;
-    await invoke("export_document", { path, format: route, markdown: fountain?.text ?? view.state.doc.toString(), layout });
+    await invoke("export_document", { path, format: route, markdown: fountain?.text ?? view.state.doc.toString(), layout, title: currentSeries ? exportMetaTitle() : null });
     const seconds = ((performance.now() - start) / 1000).toFixed(1);
     setStatus(
       fountain && !fountain.titled
@@ -3537,8 +3548,10 @@ function showCoverError(missing: Missing[]) {
 function openCover() {
   if (document.querySelector("dialog[open]")) return;
   // Le titre proposé est le nom du fichier, sans son extension.
-  coverTitleInput.value = coverTitle || (currentPath?.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "");
-  coverSourceInput.value = coverSource;
+  // Dans une série, ni titre ni « D'après » : la page de titre est celle de l'épisode.
+  for (const input of [coverTitleInput, coverSourceInput]) input.closest<HTMLElement>(".field")!.hidden = currentSeries !== undefined;
+  coverTitleInput.value = currentSeries?.serie.title ?? (coverTitle || (currentPath?.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? ""));
+  coverSourceInput.value = currentSeries ? "" : coverSource;
   renderAuthors(loadCover(currentPath).authors);
   showCoverError([]);
   coverDialog.returnValue = "cancel";
@@ -3572,6 +3585,8 @@ coverDialog.addEventListener("close", async () => {
   coverTitle = cover.title;
   coverSource = cover.source;
   saveCover(cover, currentPath);
+  // La couverture d'un épisode porte sa ligne « Épisode… », sans l'enregistrer.
+  if (currentSeries) cover.subtitle = coverSubtitle;
   const path = await save({
     title: "Créer la page de couverture",
     defaultPath: "couverture.pdf",

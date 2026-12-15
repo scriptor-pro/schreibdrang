@@ -75,3 +75,9 @@ test("la page de titre Fountain reprend la couverture, sans ligne vide avant la 
     /^Author: Élise Kœnig\nSource: D'après « Le Horla », de Guy de Maupassant\nContact:$/m,
   );
 });
+
+test("la page de titre Fountain d'un épisode porte sa ligne à la place de « D'après »", () => {
+  const page = titlePage({ ...normalizeCover({ title: "Le Santo", source: "Une œuvre" }), subtitle: "Épisode 2 : La nuit" });
+  assert.ok(page.includes("Source: Épisode 2 : La nuit"));
+  assert.ok(!page.includes("D'après"));
+});

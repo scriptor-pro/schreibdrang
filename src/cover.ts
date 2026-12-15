@@ -17,6 +17,9 @@ export interface Cover {
   title: string;
   // Œuvre dont le scénario est l'adaptation (« d'après… ») ; facultatif.
   source: string;
+  // Ligne imprimée telle quelle à la place de « D'après… » (épisode d'une série) ;
+  // jamais enregistrée avec la couverture.
+  subtitle?: string;
   // Un scénario peut être écrit à plusieurs : au moins un auteur.
   authors: Author[];
 }
@@ -99,7 +102,7 @@ export function titlePage(cover: Cover): string {
     `Title: ${cover.title}`,
     "Credit: écrit par",
     `Author: ${joinNames(cover.authors.map((author) => author.name))}`,
-    ...(cover.source ? [`Source: D'après ${cover.source}`] : []),
+    ...(cover.subtitle ? [`Source: ${cover.subtitle}`] : cover.source ? [`Source: D'après ${cover.source}`] : []),
     "Contact:",
     ...contact.map((line) => `    ${line}`),
     "",
