@@ -1238,6 +1238,22 @@ dialog .actions {
   gap: 0.5rem;
 }
 
+/* Texte retrouvé : l'app guide vers « Reprendre ce texte », à gauche, plus
+   large ; « Effacer la copie » reste visible, mais en retrait. */
+#recovery-dialog .actions {
+  justify-content: flex-start;
+}
+
+#recovery-dialog #recovery-resume {
+  min-width: 15rem;
+  justify-content: center;
+}
+
+#recovery-dialog #recovery-delete {
+  border-width: 1px;
+  font-weight: 400;
+}
+
 dialog button,
 .button {
   display: inline-flex;

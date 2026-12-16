@@ -38,7 +38,7 @@ import {
 } from "./fountain";
 import type { LineKind } from "./fountain";
 import { clock, savedMessage } from "./dates";
-import { AUTOSAVE_INTERVAL, autosaveDecision, serializeRecovery } from "./autosave";
+import { AUTOSAVE_INTERVAL, autosaveDecision, parseRecovery, recoveryDate, recoveryExcerpt, recoveryMessage, serializeRecovery } from "./autosave";
 import { PROJECT_FILE, newProjet, normalizeProjet, projectFolderName, projectOpening, projectTextName, serializeProjet } from "./projet";
 import type { Projet } from "./projet";
 import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
@@ -4295,9 +4295,60 @@ function openRecent(path: string, recent: Recent | undefined): Promise<boolean> 
   return recent?.serie ? openSeries(path) : recent?.projet ? openProject(path) : openPath(path);
 }
 
-async function start() {
+async function openAtLaunch() {
   const last = settings.startup === "dernier" ? recents[0] : undefined;
   if (!last || !(await openRecent(last.path, last))) show("home");
+}
+
+// Au lancement, une copie de secours passe avant tout : l'app l'annonce et
+// propose de la reprendre. Renvoie vrai si la boîte est ouverte.
+const recoveryDialog = document.querySelector<HTMLDialogElement>("#recovery-dialog")!;
+
+async function offerRecovery(): Promise<"aucune" | "ouverte" | "illisible"> {
+  let path: string;
+  let raw: string | null;
+  try {
+    path = await recoveryPath();
+    raw = await invoke<string | null>("read_optional_text_file", { path });
+  } catch (error) {
+    setStatus(`la copie de secours n'a pas pu être lue (${error})`, true);
+    return "aucune";
+  }
+  if (raw === null) return "aucune";
+  // Une copie illisible n'est ni effacée ni remplacée : on peut encore l'ouvrir
+  // dans un éditeur de texte.
+  recoveryPending = true;
+  const copy = parseRecovery(raw);
+  if (!copy) return "illisible";
+  show("home");
+  document.querySelector("#recovery-message")!.textContent = recoveryMessage(copy);
+  document.querySelector("#recovery-excerpt")!.textContent = `Son début : « ${recoveryExcerpt(copy.text)} »`;
+  recoveryDialog.returnValue = "";
+  recoveryDialog.addEventListener("close", async () => {
+    if (recoveryDialog.returnValue === "resume") {
+      loadDocument(copy.text, undefined, copy.format, { model: copy.model, target: copy.target });
+      importName = copy.importName ?? undefined;
+      recoveryOwned = true;
+      recoveryPending = false;
+      setDirty(true);
+      setStatus(`Texte repris de la copie de secours du ${recoveryDate(copy.savedAt)} : Ctrl+S pour le ranger dans un projet.`);
+    } else if (recoveryDialog.returnValue === "delete") {
+      await deleteRecovery();
+      await openAtLaunch();
+    }
+    // Échap ou fermeture : la copie attend le prochain lancement, l'accueil reste.
+  }, { once: true });
+  recoveryDialog.showModal();
+  document.querySelector<HTMLButtonElement>("#recovery-resume")!.focus();
+  return "ouverte";
+}
+
+async function start() {
+  const recovery = await offerRecovery();
+  if (recovery === "ouverte") return;
+  await openAtLaunch();
+  // Le message de la copie illisible passe après celui de l'ouverture.
+  if (recovery === "illisible") setStatus(`la copie de secours est illisible : elle a été laissée telle quelle, dans ${recoveryFile}.`, true);
 }
 
 start();
