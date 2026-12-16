@@ -1,9 +1,9 @@
 // Ce que l'écran d'accueil affiche sans l'éditeur : la liste des textes
 // récents. main.ts s'en sert au lancement, app.ts à chaque retour à l'accueil.
 
-import type { Format, Recent } from "./recents";
+import { FORMAT_NAMES, type Recent } from "./recents";
 
-export const FORMAT_NAMES: Record<Format, string> = { roman: "roman", nouvelle: "nouvelle", vanilla: "page blanche", scenario: "scénario", theatre: "théâtre" };
+export { FORMAT_NAMES };
 
 export const recentsList = document.querySelector<HTMLUListElement>("#recents")!;
 const recentsEmpty = document.querySelector<HTMLParagraphElement>("#recents-empty")!;

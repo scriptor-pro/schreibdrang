@@ -8,6 +8,9 @@ export type Format = "roman" | "nouvelle" | "vanilla" | "scenario" | "theatre";
 
 export const FORMATS: Format[] = ["roman", "nouvelle", "vanilla", "scenario", "theatre"];
 
+// Le nom de chaque format dans les messages de l'app.
+export const FORMAT_NAMES: Record<Format, string> = { roman: "roman", nouvelle: "nouvelle", vanilla: "page blanche", scenario: "scénario", theatre: "théâtre" };
+
 export interface Recent {
   path: string;
   // Date de la dernière ouverture ou du dernier enregistrement, au format ISO.
