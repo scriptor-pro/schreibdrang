@@ -824,11 +824,12 @@ fn nom_sur(name: &str) -> bool {
     !name.is_empty() && !name.contains('/') && !name.contains('\\') && !name.contains("..")
 }
 
-/// Crée le dossier d'une série et y écrit tous ses fichiers ; renvoie le chemin de serie.json.
+/// Crée le dossier d'une série ou d'un projet et y écrit tous ses fichiers ;
+/// renvoie le chemin du dossier, terminé par le séparateur.
 #[tauri::command]
-fn create_series(parent: String, name: String, files: Vec<SeriesFile>) -> Result<String, String> {
+fn create_folder(parent: String, name: String, files: Vec<SeriesFile>) -> Result<String, String> {
     if !nom_sur(&name) || !files.iter().all(|f| nom_sur(&f.name)) {
-        return Err("Nom de série ou de fichier invalide".into());
+        return Err("Nom de dossier ou de fichier invalide".into());
     }
     let dir = Path::new(&parent).join(&name);
     // create_dir (et non create_dir_all) : échoue si le dossier existe, c'est voulu.
@@ -845,7 +846,7 @@ fn create_series(parent: String, name: String, files: Vec<SeriesFile>) -> Result
             return Err(e.to_string());
         }
     }
-    Ok(dir.join("serie.json").display().to_string())
+    Ok(format!("{}{}", dir.display(), std::path::MAIN_SEPARATOR))
 }
 
 // Doit rester une commande synchrone : Tauri exécute les commandes synchrones l'une après l'autre, ce qui évite que deux écritures du même fichier se disputent son « .tmp » fixe.
@@ -907,6 +908,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .enabled(false)
         .build(app)?;
 
+    // Inactive au lancement : la page l'active sur un texte isolé déjà enregistré.
+    let make_project = MenuItemBuilder::with_id("file-make-project", "Faire un projet de ce texte…")
+        .enabled(false)
+        .build(app)?;
+
     let file = SubmenuBuilder::new(app, "Fichier")
         .item(&item("file-new", "Nouveau", Some("CmdOrCtrl+N"))?)
         .item(&item("file-open", "Ouvrir…", Some("CmdOrCtrl+O"))?)
@@ -914,6 +920,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .separator()
         .item(&item("file-save", "Enregistrer", Some("CmdOrCtrl+S"))?)
         .item(&item("file-save-as", "Enregistrer sous…", Some("CmdOrCtrl+Shift+S"))?)
+        .item(&make_project)
         .item(&item("file-export", "Exporter…", None)?)
         .separator()
         .item(&item("file-format", "Format du texte…", None)?)
@@ -1133,7 +1140,7 @@ pub fn run() {
             read_optional_text_file,
             file_modified,
             write_text_file,
-            create_series,
+            create_folder,
             list_monospace_fonts,
             set_menu_item_enabled,
             set_menu_item_checked,
@@ -1148,31 +1155,31 @@ mod tests {
     use super::*;
 
     #[test]
-    fn create_series_refuse_un_dossier_existant() {
+    fn create_folder_refuse_un_dossier_existant() {
         let parent = std::env::temp_dir().join(format!("schreibdrang-serie-a-{}", std::process::id()));
         fs::create_dir_all(parent.join("Ma série")).unwrap();
         let files = vec![SeriesFile { name: "serie.json".into(), contents: "{}".into() }];
-        let err = create_series(parent.display().to_string(), "Ma série".into(), files).unwrap_err();
+        let err = create_folder(parent.display().to_string(), "Ma série".into(), files).unwrap_err();
         assert!(err.contains("existe déjà"), "{err}");
         assert_eq!(fs::read_dir(parent.join("Ma série")).unwrap().count(), 0);
         fs::remove_dir_all(&parent).unwrap();
     }
 
     #[test]
-    fn create_series_ecrit_tous_les_fichiers() {
+    fn create_folder_renvoie_le_dossier() {
         let parent = std::env::temp_dir().join(format!("schreibdrang-serie-b-{}", std::process::id()));
         fs::create_dir_all(&parent).unwrap();
         let files = vec![
             SeriesFile { name: "serie.json".into(), contents: "{\"a\":1}".into() },
             SeriesFile { name: "episode-1.json".into(), contents: "un".into() },
         ];
-        let path = create_series(parent.display().to_string(), "S".into(), files).unwrap();
-        assert!(path.ends_with("serie.json"));
-        assert_eq!(fs::read_to_string(&path).unwrap(), "{\"a\":1}");
+        let dir = create_folder(parent.display().to_string(), "S".into(), files).unwrap();
+        assert!(dir.ends_with(&format!("S{}", std::path::MAIN_SEPARATOR)), "{dir}");
+        assert_eq!(fs::read_to_string(format!("{dir}serie.json")).unwrap(), "{\"a\":1}");
         assert_eq!(fs::read_to_string(parent.join("S").join("episode-1.json")).unwrap(), "un");
         // Un nom de fichier qui sort du dossier est refusé, sans rien créer.
         let mauvais = vec![SeriesFile { name: "../x".into(), contents: "".into() }];
-        assert!(create_series(parent.display().to_string(), "T".into(), mauvais).is_err());
+        assert!(create_folder(parent.display().to_string(), "T".into(), mauvais).is_err());
         assert!(!parent.join("T").exists());
         fs::remove_dir_all(&parent).unwrap();
     }

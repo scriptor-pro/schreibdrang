@@ -3265,7 +3265,7 @@ seriesDialog.addEventListener("close", async () => {
   ];
   let seriePath: string;
   try {
-    seriePath = await invoke<string>("create_series", { parent, name: folderName(title), files });
+    seriePath = (await invoke<string>("create_folder", { parent, name: folderName(title), files })) + SERIE_FILE;
   } catch (error) {
     setStatus(String(error), true);
     return;
