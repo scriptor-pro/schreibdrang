@@ -38,6 +38,7 @@ import {
 } from "./fountain";
 import type { LineKind } from "./fountain";
 import { savedMessage } from "./dates";
+import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
 import { DEFAULT_SETUP, formatDecimal, knownSetup, loadSetups, normalizeSetup, saveSetups, setupMessage, sheetStyle, withSetup } from "./miseenpage";
 import type { PageSetup } from "./miseenpage";
 import { pageAt, paginate, printedPages, printedStyles, sheets } from "./pagination";
@@ -301,6 +302,9 @@ function setFormat(format: Format) {
   btnBoard.disabled = format === "vanilla";
   // La mise en page ne se règle qu'au format vanilla.
   invoke("set_menu_item_enabled", { id: "file-layout", enabled: format === "vanilla" }).catch((error) => {
+    setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
+  });
+  invoke("set_menu_item_enabled", { id: "file-import-scene", enabled: format !== "vanilla" }).catch((error) => {
     setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
   });
   // Les menus du scénario n'agissent qu'au format scénario.
@@ -3588,6 +3592,28 @@ function renumberActsAndScenes() {
   setStatus(renumberMessage(changes.length));
 }
 
+// Fichier > Importer une scène : le .md devient une scène après celle du
+// curseur, en une seule modification que Ctrl+Z annule. Le .md n'est pas modifié.
+async function importScene() {
+  const path = await open({ title: "Importer une scène", multiple: false, filters: [{ name: "Texte Markdown", extensions: ["md"] }] });
+  if (typeof path !== "string") return;
+  const name = path.split(/[\\/]/).pop() ?? path;
+  let markdown: string;
+  try {
+    markdown = await invoke<string>("read_text_file", { path });
+  } catch (error) {
+    setStatus(`l'import de ${name} a échoué (${error})`, true);
+    return;
+  }
+  if (viewText.hidden) show("text");
+  const scene = sceneFromMarkdown(markdown, name, currentFormat);
+  const change = sceneInsertion(view.state.doc.toString(), view.state.selection.main.head, scene, currentFormat);
+  const at = change.from + change.insert.indexOf(scene);
+  view.dispatch({ changes: change, selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "start" }), userEvent: "input.paste" });
+  view.focus();
+  setStatus(currentFormat === "scenario" ? `Scène importée de ${name} : complète son intitulé (INT. ou EXT., lieu, moment).` : `Scène importée de ${name}.`);
+}
+
 function goToNextRemark(direction: 1 | -1) {
   if (!goToRemark(view, direction)) setCorrectionStatus("Aucune remarque affichée : lance d'abord la vérification (F7).");
 }
@@ -3836,13 +3862,14 @@ const ACTIONS: Record<string, () => void> = {
   "series-cover": openCover,
   "scenario-model": chooseModel,
   "theatre-renumber": renumberActsAndScenes,
+  "file-import-scene": importScene,
   "help-about": openAbout,
   ...PEOPLE_ACTIONS,
 };
 
 // Actions du menu Fichier sans objet tant qu'il n'y a aucun texte ; leurs
 // boutons sont alors désactivés.
-const NEEDS_TEXT = new Set(["file-save", "file-save-as", "file-export", "file-format", "file-layout"]);
+const NEEDS_TEXT = new Set(["file-import-scene", "file-save", "file-save-as", "file-export", "file-format", "file-layout"]);
 
 // Un raccourci peut arriver deux fois, par le menu natif et par la page :
 // la même action n'est exécutée qu'une fois par quart de seconde.
@@ -3897,6 +3924,10 @@ function runAction(id: string) {
   }
   if (id === "file-layout" && currentFormat !== "vanilla") {
     setStatus("La mise en page se règle au format page blanche.");
+    return;
+  }
+  if (id === "file-import-scene" && currentFormat === "vanilla") {
+    setStatus("Le format page blanche n'a pas de scènes : le texte est d'un seul tenant.");
     return;
   }
   if (id === "view-board" && currentFormat === "vanilla") {

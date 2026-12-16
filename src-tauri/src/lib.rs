@@ -902,9 +902,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .enabled(false)
         .build(app)?;
 
+    // Inactive au lancement : la page l'active sur tous les formats sauf page blanche.
+    let import_scene = MenuItemBuilder::with_id("file-import-scene", "Importer une scène…")
+        .enabled(false)
+        .build(app)?;
+
     let file = SubmenuBuilder::new(app, "Fichier")
         .item(&item("file-new", "Nouveau", Some("CmdOrCtrl+N"))?)
         .item(&item("file-open", "Ouvrir…", Some("CmdOrCtrl+O"))?)
+        .item(&import_scene)
         .separator()
         .item(&item("file-save", "Enregistrer", Some("CmdOrCtrl+S"))?)
         .item(&item("file-save-as", "Enregistrer sous…", Some("CmdOrCtrl+Shift+S"))?)
