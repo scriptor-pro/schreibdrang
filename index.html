@@ -274,6 +274,20 @@
         </div>
       </form>
     </dialog>
+
+    <dialog id="project-dialog" aria-labelledby="project-dialog-title" aria-describedby="project-message">
+      <!-- Sans contrôle du navigateur : l'app dit elle-même ce qui manque. -->
+      <form method="dialog" novalidate>
+        <h2 id="project-dialog-title">Nouveau projet</h2>
+        <p id="project-message">Un projet est rangé dans un dossier : le texte, ses fiches et, bientôt, ses ressources.</p>
+        <p id="project-error" class="error-message" role="alert" hidden></p>
+        <div class="field"><label for="project-name">Titre du projet</label><input type="text" id="project-name" name="title" autocomplete="off" aria-required="true" /></div>
+        <div class="actions">
+          <button type="button" id="project-cancel">Annuler</button>
+          <button type="submit" class="primary" value="create">Créer…</button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="cover-dialog" aria-labelledby="cover-title">
       <form method="dialog" novalidate>
         <h2 id="cover-title">Page de couverture</h2>

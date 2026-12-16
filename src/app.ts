@@ -38,7 +38,7 @@ import {
 } from "./fountain";
 import type { LineKind } from "./fountain";
 import { savedMessage } from "./dates";
-import { PROJECT_FILE, normalizeProjet, projectOpening, serializeProjet } from "./projet";
+import { PROJECT_FILE, newProjet, normalizeProjet, projectFolderName, projectOpening, projectTextName, serializeProjet } from "./projet";
 import type { Projet } from "./projet";
 import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
 import { DEFAULT_SETUP, formatDecimal, knownSetup, loadSetups, normalizeSetup, saveSetups, setupMessage, sheetStyle, withSetup } from "./miseenpage";
@@ -333,9 +333,17 @@ function refreshFormatMenu() {
   invoke("set_menu_item_enabled", { id: "file-format", enabled: !fixed }).catch((error) => {
     setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
   });
-  invoke("set_menu_item_enabled", { id: "file-save-as", enabled: !currentSeries }).catch((error) => {
+  invoke("set_menu_item_enabled", { id: "file-save-as", enabled: !currentSeries && !currentProject }).catch((error) => {
     setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
   });
+  invoke("set_menu_item_enabled", { id: "file-make-project", enabled: canMakeProject() }).catch((error) => {
+    setStatus(`le menu Fichier n'a pas pu être mis à jour (${error})`, true);
+  });
+}
+
+// Un texte isolé déjà enregistré : ni épisode, ni texte d'un projet.
+function canMakeProject(): boolean {
+  return currentPath !== undefined && !currentSeries && !currentProject;
 }
 
 function setDirty(value: boolean) {
@@ -2805,6 +2813,8 @@ async function writeDocument(path: string): Promise<boolean> {
 
 async function saveDocumentAs(): Promise<boolean> {
   if (document.querySelector("dialog[open]")) return false;
+  // Un texte neuf ou importé devient un projet à son premier enregistrement.
+  if (!currentPath && !currentSeries && !currentProject) return await saveAsNewProject();
   if (currentSeries) {
     setStatus("Un épisode s'enregistre dans le dossier de sa série : « Enregistrer sous… » n'est pas disponible.");
     return false;
@@ -2819,6 +2829,111 @@ async function saveDocumentAs(): Promise<boolean> {
     filters: currentFormat === "scenario" ? FOUNTAIN_FILTERS : TEXT_FILTERS,
   });
   return path ? await writeDocument(path) : false;
+}
+
+// ---------------------------------------------------------------------------
+// Création d'un projet : au premier enregistrement, ou à partir d'un texte isolé
+// ---------------------------------------------------------------------------
+
+const projectDialog = document.querySelector<HTMLDialogElement>("#project-dialog")!;
+const projectForm = projectDialog.querySelector("form")!;
+const projectHeading = document.querySelector<HTMLHeadingElement>("#project-dialog-title")!;
+const projectName = document.querySelector<HTMLInputElement>("#project-name")!;
+const projectError = document.querySelector<HTMLParagraphElement>("#project-error")!;
+let projectAnswer: ((answer: { title: string; parent: string } | undefined) => void) | undefined;
+
+function showProjectError(missing: boolean) {
+  projectName.setAttribute("aria-invalid", String(missing));
+  projectError.hidden = !missing;
+  projectError.textContent = missing ? "Erreur : il manque le titre du projet." : "";
+}
+
+// Le titre, puis le dossier où ranger le projet ; undefined si l'auteur renonce.
+function askProject(heading: string, proposedTitle: string): Promise<{ title: string; parent: string } | undefined> {
+  return new Promise((resolve) => {
+    projectAnswer = resolve;
+    projectHeading.textContent = heading;
+    projectName.value = proposedTitle;
+    showProjectError(false);
+    projectDialog.returnValue = "cancel";
+    projectDialog.showModal();
+    projectName.select();
+  });
+}
+
+// Tant que le titre manque, la boîte reste ouverte et le dit.
+projectForm.addEventListener("submit", (event) => {
+  const missing = projectName.value.trim() === "";
+  showProjectError(missing);
+  if (missing) {
+    event.preventDefault();
+    projectName.focus();
+  }
+});
+
+document.querySelector<HTMLButtonElement>("#project-cancel")!.addEventListener("click", () => projectDialog.close("cancel"));
+
+projectDialog.addEventListener("close", async () => {
+  const answer = projectAnswer;
+  projectAnswer = undefined;
+  if (projectDialog.returnValue !== "create") return answer?.(undefined);
+  const parent = await open({ directory: true, title: "Où ranger le projet ?" });
+  answer?.(typeof parent === "string" ? { title: projectName.value.trim(), parent } : undefined);
+});
+
+// Crée le dossier du projet et y enregistre le texte affiché. Un dossier qui
+// existe déjà fait tout refuser, sans rien écrire.
+async function createProject(title: string, parent: string, projet: Projet): Promise<string | undefined> {
+  let dir: string;
+  try {
+    dir = await invoke<string>("create_folder", { parent, name: projectFolderName(title), files: [{ name: PROJECT_FILE, contents: serializeProjet(projet) }] });
+  } catch (error) {
+    setStatus(String(error), true);
+    return undefined;
+  }
+  currentProject = { projet, dir };
+  const written = await writeDocument(dir + projet.text);
+  // Texte pas écrit : il n'appartient pas au projet, sinon le prochain
+  // enregistrement mêlerait le fichier d'origine et le projet.
+  if (currentPath !== dir + projet.text) {
+    currentProject = undefined;
+    refreshFormatMenu();
+  }
+  return written ? dir : undefined;
+}
+
+async function saveAsNewProject(): Promise<boolean> {
+  const answer = await askProject("Nouveau projet", importName ?? "");
+  if (!answer) return false;
+  const dir = await createProject(answer.title, answer.parent, newProjet(answer.title, currentFormat, projectTextName(answer.title, currentFormat)));
+  if (dir) setStatus(`Projet créé : ${dir}`);
+  return dir !== undefined;
+}
+
+// Fichier > Faire un projet de ce texte… : le texte affiché et ses fiches
+// sont copiés dans le dossier d'un nouveau projet, qui est ouvert. Le fichier
+// d'origine n'est ni déplacé ni modifié.
+async function makeProject() {
+  if (!canMakeProject()) {
+    setStatus(currentSeries || currentProject ? "Ce texte fait déjà partie d'une série ou d'un projet." : "Enregistre d'abord ce texte : un projet se fait à partir d'un texte enregistré.");
+    return;
+  }
+  if (fichesBlocked) {
+    setStatus(`Les fiches de ce texte sont illisibles (${blockedSidecar}) : le projet n'a pas été créé.`, true);
+    return;
+  }
+  const source = currentPath!;
+  const answer = await askProject("Faire un projet de ce texte", importedName(source));
+  if (!answer) return;
+  const projet = newProjet(answer.title, currentFormat, projectTextName(answer.title, currentFormat));
+  // Les réglages retenus pour le fichier d'origine suivent le texte ; le
+  // format, le modèle, la mise en page et la correction sont recopiés par writeProject.
+  if (currentFormat === "theatre") projet.theatreExport = knownPlayExport(playExports, source);
+  const dir = await createProject(answer.title, answer.parent, projet);
+  if (!dir) return;
+  refreshFormatMenu();
+  refreshPeopleMenu();
+  setStatus(`Projet créé : ${dir}. Le texte d'origine n'a pas été modifié.`);
 }
 
 async function saveDocument(): Promise<boolean> {
@@ -3934,6 +4049,7 @@ const ACTIONS: Record<string, () => void> = {
   "file-open": requestOpenDocument,
   "file-save": saveDocument,
   "file-save-as": saveDocumentAs,
+  "file-make-project": makeProject,
   "file-export": () => btnExport.click(),
   "file-format": chooseFormat,
   "file-layout": chooseLayout,
