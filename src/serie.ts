@@ -30,14 +30,14 @@ export function newSerie(title: string, forme: Forme, count: number, model: stri
   return { version: 1, title, forme, episodes, last: 0, model, target };
 }
 
-export function folderName(title: string): string {
+export function folderName(title: string, fallback = "serie"): string {
   const slug = title
     .toLowerCase()
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return slug || "serie";
+  return slug || fallback;
 }
 
 export function normalizeSerie(raw: string): Serie | undefined {
