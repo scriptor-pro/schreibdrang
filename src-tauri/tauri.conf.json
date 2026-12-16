@@ -13,7 +13,7 @@
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Schreibdrang — prototype 0.0.47",
+        "title": "Schreibdrang — prototype 0.0.48",
         "width": 1100,
         "height": 800
       }
