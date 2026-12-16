@@ -3,7 +3,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use tauri::menu::{CheckMenuItemBuilder, Menu, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, WebviewWindow, Wry};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow, Wry};
 
 // Fichiers nécessaires à l'export, embarqués dans l'exécutable : les modèles
 // Word et OpenDocument réglés sur Literata, en A4 avec des marges de 2,5 cm,
@@ -865,6 +865,34 @@ fn write_text_file(path: String, contents: String) -> Result<(), String> {
     })
 }
 
+/// Efface un fichier ; un fichier déjà absent n'est pas une erreur.
+fn remove_if_present(path: &Path) -> Result<(), String> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// La copie de secours d'un texte sans fichier, dans le dossier de données de
+/// l'app : le seul fichier que l'interface peut écrire et effacer hors des
+/// dossiers de l'auteur.
+fn recovery_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("secours.json"))
+}
+
+#[tauri::command]
+fn recovery_path(app: AppHandle) -> Result<String, String> {
+    Ok(recovery_file(&app)?.display().to_string())
+}
+
+#[tauri::command]
+fn delete_recovery(app: AppHandle) -> Result<(), String> {
+    remove_if_present(&recovery_file(&app)?)
+}
+
 /// Noms des polices à chasse fixe installées sur l'ordinateur, triés.
 #[tauri::command]
 async fn list_monospace_fonts() -> Result<Vec<String>, String> {
@@ -1141,6 +1169,8 @@ pub fn run() {
             file_modified,
             write_text_file,
             create_folder,
+            recovery_path,
+            delete_recovery,
             list_monospace_fonts,
             set_menu_item_enabled,
             set_menu_item_checked,
@@ -1153,6 +1183,18 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remove_if_present_ignore_un_fichier_absent_et_efface_un_fichier_present() {
+        let dir = std::env::temp_dir().join(format!("schreibdrang-secours-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("secours.json");
+        assert!(remove_if_present(&file).is_ok());
+        fs::write(&file, "{}").unwrap();
+        assert!(remove_if_present(&file).is_ok());
+        assert!(!file.exists());
+        fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn create_folder_refuse_un_dossier_existant() {
