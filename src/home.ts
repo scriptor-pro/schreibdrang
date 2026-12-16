@@ -16,10 +16,12 @@ export function renderRecents(recents: Recent[]) {
       const parts = recent.path.split(/[\\/]/);
       const name = document.createElement("strong");
       const file = parts.pop() ?? recent.path;
-      const serieDir = recent.serie ? parts.pop() : undefined; // on montre le parent du dossier de la série
-      name.textContent = recent.serie ? (recent.title ?? serieDir ?? file) : file;
+      const group = recent.serie || recent.projet;
+      const groupDir = group ? parts.pop() : undefined; // on montre le parent du dossier de la série ou du projet
+      name.textContent = group ? (recent.title ?? groupDir ?? file) : file;
       const folder = document.createElement("small");
-      folder.textContent = `${recent.serie ? `Série ${recent.serie === "scenario" ? "scénario" : "feuilleton"}` : `Format ${FORMAT_NAMES[recent.format]}`}, ${parts.join("/") || "/"}`;
+      const kind = recent.serie ? `Série ${recent.serie === "scenario" ? "scénario" : "feuilleton"}` : recent.projet ? `Projet, format ${FORMAT_NAMES[recent.format]}` : `Format ${FORMAT_NAMES[recent.format]}`;
+      folder.textContent = `${kind}, ${parts.join("/") || "/"}`;
       const time = document.createElement("time");
       time.dateTime = recent.date;
       time.textContent = dateFormat.format(new Date(recent.date));

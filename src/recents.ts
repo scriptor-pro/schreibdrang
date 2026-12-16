@@ -16,6 +16,8 @@ export interface Recent {
   format: Format;
   // Entrée de série : path est alors celui de serie.json, format celui des épisodes.
   serie?: Forme;
+  // Entrée de projet : path est alors celui de projet.json.
+  projet?: true;
   title?: string;
 }
 
@@ -23,12 +25,11 @@ export const MAX_RECENTS = 5;
 
 const KEY = "schreibdrang.recents";
 
-export function addRecent(list: Recent[], path: string, format: Format, now: Date, serie?: { forme: Forme; title: string }): Recent[] {
+export function addRecent(list: Recent[], path: string, format: Format, now: Date, group?: { serie?: Forme; projet?: true; title: string }): Recent[] {
   const entry: Recent = { path, date: now.toISOString(), format };
-  if (serie) {
-    entry.serie = serie.forme;
-    entry.title = serie.title;
-  }
+  if (group?.serie) entry.serie = group.serie;
+  if (group?.projet) entry.projet = true;
+  if (group) entry.title = group.title;
   return [entry, ...removeRecent(list, path)].slice(0, MAX_RECENTS);
 }
 
@@ -49,13 +50,12 @@ export function normalizeRecents(raw: unknown): Recent[] {
   const list: Recent[] = [];
   for (const entry of raw) {
     if (!entry || typeof entry !== "object") continue;
-    const { path, date, format, serie, title } = entry as Record<string, unknown>;
+    const { path, date, format, serie, projet, title } = entry as Record<string, unknown>;
     if (typeof path !== "string" || !path || typeof date !== "string" || Number.isNaN(Date.parse(date))) continue;
     const recent: Recent = { path, date, format: FORMATS.includes(format as Format) ? (format as Format) : "roman" };
-    if (serie === "scenario" || serie === "feuilleton") {
-      recent.serie = serie;
-      if (typeof title === "string" && title) recent.title = title;
-    }
+    if (serie === "scenario" || serie === "feuilleton") recent.serie = serie;
+    else if (projet === true) recent.projet = true;
+    if ((recent.serie || recent.projet) && typeof title === "string" && title) recent.title = title;
     list.push(recent);
   }
   return list.slice(0, MAX_RECENTS);

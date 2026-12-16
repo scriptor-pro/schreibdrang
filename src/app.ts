@@ -2309,7 +2309,7 @@ function rememberSetup(path: string) {
 function rememberRecent(path: string) {
   const series = currentSeries;
   if (series) path = series.dir + SERIE_FILE;
-  recents = addRecent(recents, path, currentFormat, new Date(), series && { forme: series.serie.forme, title: series.serie.title });
+  recents = addRecent(recents, path, currentFormat, new Date(), series && { serie: series.serie.forme, title: series.serie.title });
   saveRecents(recents);
   texts = withFormat(texts, path, currentFormat);
   saveTexts(texts);

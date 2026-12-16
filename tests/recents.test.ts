@@ -80,7 +80,7 @@ test("une pièce de théâtre garde son format", () => {
 });
 
 test("une série garde sa forme et son titre", () => {
-  const [recent] = addRecent([], "/s/serie.json", "scenario", now, { forme: "scenario", title: "Le Santo" });
+  const [recent] = addRecent([], "/s/serie.json", "scenario", now, { serie: "scenario", title: "Le Santo" });
   assert.equal(recent.serie, "scenario");
   assert.equal(recent.title, "Le Santo");
   const [kept] = normalizeRecents([recent]);
@@ -93,4 +93,23 @@ test("une forme de série invalide est retirée sans écarter l'entrée", () => 
   assert.equal(list.length, 1);
   assert.equal(list[0].serie, undefined);
   assert.equal(list[0].title, undefined);
+});
+
+test("une entrée de projet garde son titre", () => {
+  const [recent] = addRecent([], "/m/projet.json", "roman", now, { projet: true, title: "Meurtre" });
+  assert.equal(recent.projet, true);
+  assert.equal(recent.title, "Meurtre");
+  assert.equal(recent.serie, undefined);
+});
+
+test("normalizeRecents relit une entrée de projet", () => {
+  const date = "2026-12-16T10:00:00.000Z";
+  const [kept, other] = normalizeRecents([
+    { path: "/m/projet.json", date, format: "roman", projet: true, title: "Meurtre" },
+    { path: "/n/projet.json", date, format: "roman", projet: "oui", title: "X" },
+  ]);
+  assert.equal(kept.projet, true);
+  assert.equal(kept.title, "Meurtre");
+  assert.equal(other.projet, undefined);
+  assert.equal(other.title, undefined);
 });
