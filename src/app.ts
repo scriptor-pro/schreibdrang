@@ -38,7 +38,7 @@ import {
 } from "./fountain";
 import type { LineKind } from "./fountain";
 import { savedMessage } from "./dates";
-import { PROJECT_FILE, normalizeProjet, projectOpening } from "./projet";
+import { PROJECT_FILE, normalizeProjet, projectOpening, serializeProjet } from "./projet";
 import type { Projet } from "./projet";
 import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
 import { DEFAULT_SETUP, formatDecimal, knownSetup, loadSetups, normalizeSetup, saveSetups, setupMessage, sheetStyle, withSetup } from "./miseenpage";
@@ -61,7 +61,8 @@ import { readingTime } from "./lecture";
 import { screenplayToEpub } from "./scenario-pandoc";
 import { fdxToFountain, readFdx, screenplayToFdx } from "./fdx";
 import type { PlayLayout, PlayPage } from "./theatre-pandoc";
-import { knownPlayExport, loadPlayExports, playExportKind, savePlayExports, withPlayExport } from "./theatre-exports";
+import { DEFAULT_PLAY_EXPORT, knownPlayExport, loadPlayExports, playExportKind, savePlayExports, withPlayExport } from "./theatre-exports";
+import type { PlayExport } from "./theatre-exports";
 import {
   emptyTextData,
   knownTextData,
@@ -2537,6 +2538,29 @@ async function openProject(projetPath: string): Promise<boolean> {
   return true;
 }
 
+// Écrit projet.json avec les réglages du texte affiché ; true hors projet.
+// Les champs que cette version ne connaît pas sont gardés (serializeProjet).
+async function writeProject(): Promise<boolean> {
+  if (!currentProject) return true;
+  const { projet, dir } = currentProject;
+  Object.assign(projet, {
+    format: currentFormat,
+    model: currentChoice.model,
+    target: currentChoice.target,
+    setup: { ...currentSetup },
+    dictionary: [...currentTextData.words],
+    ignored: [...currentTextData.ignored],
+  });
+  const path = dir + PROJECT_FILE;
+  try {
+    await invoke("write_text_file", { path, contents: serializeProjet(projet) });
+    return true;
+  } catch (error) {
+    setStatus(`le projet n'a pas pu être enregistré dans ${path} (${error})`, true);
+    return false;
+  }
+}
+
 // Renvoie true si serie.json a été écrit.
 async function writeSerie(): Promise<boolean> {
   if (!currentSeries) return true;
@@ -2755,11 +2779,12 @@ async function writeDocument(path: string): Promise<boolean> {
     // et suit « Enregistrer sous… ». Un texte qui n'est plus un scénario garde
     // le sien, et n'hérite pas de celui d'un fichier qu'il remplace. Celui
     // d'un épisode est dans serie.json.
-    if (!currentSeries) rememberChoice(path);
+    // Ceux d'un projet sont dans projet.json, écrit plus bas.
+    if (!currentSeries && !currentProject) rememberChoice(path);
     // De même pour la mise en page d'un texte vanilla.
-    rememberSetup(path);
+    if (!currentProject) rememberSetup(path);
     // De même pour le dictionnaire et les remarques ignorées du texte.
-    rememberTextData();
+    if (!currentProject) rememberTextData();
     setDirty(view.state.doc.toString() !== text);
     const now = new Date();
     setStatus(savedMessage(now, now, path));
@@ -2768,6 +2793,7 @@ async function writeDocument(path: string): Promise<boolean> {
     // Les fiches suivent le texte, dans un fichier à côté de lui. La série
     // retient l'épisode enregistré : elle se rouvrira sur lui.
     const fiches = await writeFiches(path);
+    if (currentProject) return (await writeProject()) && fiches;
     if (!currentSeries) return fiches;
     if (currentSeries.index !== BIBLE) currentSeries.serie.last = currentSeries.index;
     return (await writeSerie()) && fiches;
@@ -2781,6 +2807,10 @@ async function saveDocumentAs(): Promise<boolean> {
   if (document.querySelector("dialog[open]")) return false;
   if (currentSeries) {
     setStatus("Un épisode s'enregistre dans le dossier de sa série : « Enregistrer sous… » n'est pas disponible.");
+    return false;
+  }
+  if (currentProject) {
+    setStatus("Un projet s'enregistre dans son dossier : « Enregistrer sous… » n'est pas disponible.");
     return false;
   }
   const path = await save({
@@ -2836,6 +2866,22 @@ const exportFonts = exportDialog.querySelectorAll<HTMLSpanElement>(".export-font
 const exportPlay = document.querySelector<HTMLFieldSetElement>("#export-play")!;
 let playExports = loadPlayExports();
 
+// La mise en page d'export de la pièce affichée : celle du projet, ou celle
+// que l'app a retenue pour son fichier.
+function currentPlayExport(): PlayExport {
+  return currentProject ? (currentProject.projet.theatreExport ?? DEFAULT_PLAY_EXPORT) : knownPlayExport(playExports, currentPath);
+}
+
+function rememberPlayExport(choice: PlayExport) {
+  if (currentProject) {
+    currentProject.projet.theatreExport = choice;
+    void writeProject();
+  } else if (currentPath) {
+    playExports = withPlayExport(playExports, currentPath, choice);
+    savePlayExports(playExports);
+  }
+}
+
 // Le format de page ne se choisit que pour l'édition.
 function syncPlayPage() {
   const edition = exportDialog.querySelector<HTMLInputElement>('input[name="play-layout"]:checked')?.value === "edition";
@@ -2878,7 +2924,7 @@ btnExport.addEventListener("click", () => {
   // Une pièce : sa mise en page et son format de page, retenus pour chaque fichier.
   syncExportPlay();
   if (theatre) {
-    const known = knownPlayExport(playExports, currentPath);
+    const known = currentPlayExport();
     for (const radio of exportDialog.querySelectorAll<HTMLInputElement>('input[name="play-layout"], input[name="play-page"]')) {
       radio.checked = radio.value === known.layout || radio.value === known.page;
     }
@@ -2940,10 +2986,7 @@ async function exportRtf(path: string): Promise<string> {
   let cover: Cover | undefined;
   if (currentFormat === "theatre") {
     const choice = chosenPlayExport();
-    if (currentPath) {
-      playExports = withPlayExport(playExports, currentPath, choice);
-      savePlayExports(playExports);
-    }
+    rememberPlayExport(choice);
     contents = playToRtf(text, choice.layout, choice.page);
   } else if (currentFormat === "scenario") {
     const lines = view.state.doc.toJSON();
@@ -3042,10 +3085,7 @@ exportDialog.addEventListener("close", async () => {
     }
     if (currentFormat === "theatre" && playExportKind(format) === "layout") {
       const choice = chosenPlayExport();
-      if (currentPath) {
-        playExports = withPlayExport(playExports, currentPath, choice);
-        savePlayExports(playExports);
-      }
+      rememberPlayExport(choice);
       const markdown = playToPandoc(view.state.doc.toString(), choice.layout);
       await invoke("export_play", { path, format, markdown, model: playModel(choice.layout, choice.page) });
       setStatus(`Exporté en ${((performance.now() - start) / 1000).toFixed(1)} s : ${path}`);
