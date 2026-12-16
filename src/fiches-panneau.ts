@@ -173,7 +173,7 @@ export function createPanel(root: HTMLElement, host: PanelHost): Panel {
     return el("div", { class: "people-field" }, el("label", { for: id }, label), input);
   }
 
-  const warning = el("p", { class: "people-warning", role: "alert" }, "Il faut au moins un prénom, un nom ou un surnom.");
+  const warning = el("p", { class: "people-warning error-message", role: "alert" }, "Erreur : il faut au moins un prénom, un nom ou un surnom.");
 
   // La proposition de remplacer un ancien nom dans le texte, sous les noms.
   function fillRename(sheet: Sheet) {

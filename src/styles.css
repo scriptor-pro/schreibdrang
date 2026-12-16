@@ -144,6 +144,9 @@
   --aff-ink: #000000;
   --aff-muted: #5C5C5C;
   --ecr-bg: #FAFAF7;
+  /* La feuille du texte, blanche, entre deux marges un peu plus foncées. */
+  --ecr-sheet: #FFFFFF;
+  --ecr-margin: #F2F1EC;
   --ecr-ink: #1C1C1C;
   --ecr-muted: #5C5C5C;
   --ecr-hint: #6B6B6B;
@@ -257,6 +260,19 @@ body {
    la couleur seule. */
 #toolbar button.active {
   border-bottom: 4px solid var(--accent);
+}
+
+/* Plein écran et Enregistrer se rangent à droite de la barre. */
+#btn-fullscreen {
+  margin-left: auto;
+}
+
+/* Enregistrer dit l'état du texte : sobre une fois enregistré, en accent
+   tant qu'une modification attend. Le libellé change aussi. */
+#toolbar #btn-save.pending:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
 }
 
 #toolbar button:disabled {
@@ -1449,6 +1465,8 @@ dialog .word-list li.empty {
     --aff-ink: #FFFFFF;
     --aff-muted: #A8A8A3;
     --ecr-bg: #161616;
+    --ecr-sheet: #1E1E1E;
+    --ecr-margin: #161616;
     --ecr-ink: #E6E6E1;
     --ecr-muted: #A8A8A3;
     --ecr-hint: #959590;
@@ -1466,6 +1484,8 @@ dialog .word-list li.empty {
   --aff-ink: #FFFFFF;
   --aff-muted: #A8A8A3;
   --ecr-bg: #161616;
+  --ecr-sheet: #1E1E1E;
+  --ecr-margin: #161616;
   --ecr-ink: #E6E6E1;
   --ecr-muted: #A8A8A3;
   --ecr-hint: #959590;

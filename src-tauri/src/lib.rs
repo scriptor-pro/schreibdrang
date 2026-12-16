@@ -977,7 +977,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let view = SubmenuBuilder::new(app, "Affichage")
         .item(&item("view-home", "Accueil", None)?)
         .item(&item("view-text", "Texte", None)?)
-        .item(&item("view-board", "Cork board", None)?)
+        .item(&item("view-board", "Vue Tableau", None)?)
         .separator()
         .item(&item("view-fullscreen", "Plein écran", Some("F11"))?)
         .item(&theme)

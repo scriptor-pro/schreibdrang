@@ -30,10 +30,10 @@ export function renderSeriesPanel(root: HTMLElement, serie: Serie, current: numb
     // Contenu de la ligne, refait sur place après un renommage.
     const fill = () => {
       open.replaceChildren(el("span", "series-number", String(index + 1)), " ", episode.title || "(sans titre)");
-      if (host.missing(index)) open.append(el("small", "", "fichier introuvable"));
-      // Nom accessible complet : « Épisode 2, sans titre, fichier introuvable ».
+      if (host.missing(index)) open.append(el("small", "error-message", "Erreur : fichier introuvable"));
+      // Nom accessible complet : « Épisode 2, sans titre, erreur : fichier introuvable ».
       const parts = [`Épisode ${index + 1}`, episode.title || "sans titre"];
-      if (host.missing(index)) parts.push("fichier introuvable");
+      if (host.missing(index)) parts.push("erreur : fichier introuvable");
       open.setAttribute("aria-label", parts.join(", "));
     };
     fill();

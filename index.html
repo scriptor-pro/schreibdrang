@@ -12,16 +12,12 @@
     <header id="toolbar">
       <strong id="brand">Schreibdrang<svg class="asterisk" viewBox="0 0 100 100" aria-hidden="true"><rect x="42" y="8" width="16" height="84"/><rect x="42" y="8" width="16" height="84" transform="rotate(60 50 50)"/><rect x="42" y="8" width="16" height="84" transform="rotate(120 50 50)"/></svg></strong>
       <button id="btn-text" data-icon="text">Texte</button>
-      <button id="btn-board" data-icon="layout-grid">Cork board</button>
+      <button id="btn-board" data-icon="layout-grid">Vue Tableau</button>
       <button id="btn-series" data-icon="list" aria-controls="series" aria-expanded="false" hidden>Série</button>
-      <button id="btn-fullscreen" data-icon="maximize">Plein écran</button>
-      <button id="btn-new" data-icon="file-plus">Nouveau</button>
-      <button id="btn-open" data-icon="folder-open">Ouvrir…</button>
-      <button id="btn-save" data-icon="save">Enregistrer</button>
-      <button id="btn-save-as" data-icon="save-all">Enregistrer sous…</button>
-      <button id="btn-export" data-icon="file-output">Exporter…</button>
       <span id="format">Format roman</span>
       <span id="filename">Sans titre</span>
+      <button id="btn-fullscreen" data-icon="maximize">Plein écran</button>
+      <button id="btn-save" data-icon="save"><span id="save-label">Enregistrer</span></button>
     </header>
 
     <main>
@@ -36,7 +32,7 @@
             <li><button type="button" class="format" id="format-nouvelle" data-format="nouvelle" data-icon="book"><strong>Nouvelle</strong> <small>scènes, sans chapitres</small></button></li>
             <li><button type="button" class="format" id="format-scenario" data-format="scenario" data-icon="clapperboard"><strong>Scénario</strong> <small>format Fountain</small></button></li>
             <li><button type="button" class="format" id="format-theatre" data-format="theatre" data-icon="drama"><strong>Théâtre</strong> <small>actes et scènes</small></button></li>
-            <li><button type="button" class="format" id="format-vanilla" data-format="vanilla" data-icon="file"><strong>Page blanche</strong> <small>texte libre, d'un seul tenant</small></button></li>
+            <li hidden><button type="button" class="format" id="format-vanilla" data-format="vanilla" data-icon="file"><strong>Page blanche</strong> <small>texte libre, d'un seul tenant</small></button></li>
             <li><button type="button" class="format" id="format-serie" data-format="serie" data-icon="tv"><strong>Série</strong> <small>épisodes et bible</small></button></li>
           </ul>
 

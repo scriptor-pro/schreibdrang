@@ -16,9 +16,7 @@ const recents = loadRecents();
 if (settings.startup !== "dernier" || !recents.length) {
   renderRecents(recents);
   // Au lancement, il n'y a aucun texte à enregistrer ni à exporter.
-  for (const id of ["btn-save", "btn-save-as", "btn-export"]) {
-    document.querySelector<HTMLButtonElement>(`#${id}`)!.disabled = true;
-  }
+  document.querySelector<HTMLButtonElement>("#btn-save")!.disabled = true;
   document.querySelector<HTMLButtonElement>("#home-open")!.focus();
 }
 

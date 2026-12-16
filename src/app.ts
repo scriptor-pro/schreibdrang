@@ -354,6 +354,12 @@ function setDirty(value: boolean) {
   const label = dirty ? `${name} (modifié)` : name;
   if (filenameEl.textContent !== label) filenameEl.textContent = label;
   filenameEl.title = currentPath ?? "";
+  // Le bouton Enregistrer porte l'état : « Enregistré » quand il n'y a rien à
+  // faire, « Enregistrer » en accent quand une modification attend.
+  const saveButton = document.querySelector<HTMLButtonElement>("#btn-save")!;
+  const pending = dirty || !currentPath;
+  saveButton.classList.toggle("pending", pending);
+  saveButton.querySelector("#save-label")!.textContent = pending ? "Enregistrer" : "Enregistré";
 }
 
 // Mise en valeur du Markdown sans autre couleur que celles de l'identité :
@@ -1225,7 +1231,7 @@ function createState(doc: string): EditorState {
       // Les styles de l'éditeur passent par un thème : une feuille CSS ordinaire
       // est écrasée par les règles par défaut de CodeMirror.
       EditorView.theme({
-        "&": { height: "100%", backgroundColor: "var(--bg)", color: "var(--ink)" },
+        "&": { height: "100%", backgroundColor: "var(--ecr-margin)", color: "var(--ink)" },
         "&.cm-focused": { outline: "none" },
         ".cm-scroller": {
           fontFamily: "var(--font-text)",
@@ -1239,6 +1245,7 @@ function createState(doc: string): EditorState {
           // l'invitation à créer une fiche.
           margin: "0 auto",
           padding: "2rem 2rem 40vh",
+          backgroundColor: "var(--ecr-sheet)",
           caretColor: "var(--ink)",
         },
         // Le curseur et la sélection de CodeMirror sont pensés pour un fond
@@ -2184,9 +2191,7 @@ function show(which: "home" | "text" | "board") {
       setStatus(`le menu Correction n'a pas pu être mis à jour (${error})`, true);
     });
   }
-  for (const button of [btnSave, btnSaveAs, btnExport]) button.disabled = nothingToSave();
-  // Une série ne change pas de dossier.
-  if (currentSeries) btnSaveAs.disabled = true;
+  btnSave.disabled = nothingToSave();
   document.body.classList.toggle("sans-texte", nothingToSave());
   if (which !== "text") view.contentDOM.blur();
   // Le focus clavier arrive sur l'action principale de l'accueil, ou sur le
@@ -2283,10 +2288,7 @@ window.addEventListener("keydown", (event) => {
 // Fichier : nouveau, ouvrir, enregistrer, enregistrer sous
 // ---------------------------------------------------------------------------
 
-const btnNew = document.querySelector<HTMLButtonElement>("#btn-new")!;
-const btnOpen = document.querySelector<HTMLButtonElement>("#btn-open")!;
 const btnSave = document.querySelector<HTMLButtonElement>("#btn-save")!;
-const btnSaveAs = document.querySelector<HTMLButtonElement>("#btn-save-as")!;
 const newDialog = document.querySelector<HTMLDialogElement>("#new-dialog")!;
 const newTitle = document.querySelector<HTMLHeadingElement>("#new-title")!;
 const newConfirm = document.querySelector<HTMLButtonElement>("#new-confirm")!;
@@ -2947,10 +2949,7 @@ async function saveDocument(): Promise<boolean> {
   return await saveDocumentAs();
 }
 
-btnNew.addEventListener("click", chooseNewDocument);
-btnOpen.addEventListener("click", requestOpenDocument);
 btnSave.addEventListener("click", saveDocument);
-btnSaveAs.addEventListener("click", saveDocumentAs);
 
 document.querySelector<HTMLButtonElement>("#new-cancel")!.addEventListener("click", () => {
   newDialog.close("cancel");
@@ -2978,7 +2977,8 @@ const FORMATS: Record<string, string> = {
   fdx: "Final Draft",
 };
 
-const btnExport = document.querySelector<HTMLButtonElement>("#btn-export")!;
+// Vrai pendant un export : le menu n'en relance pas un second.
+let exporting = false;
 const exportDialog = document.querySelector<HTMLDialogElement>("#export-dialog")!;
 
 const exportNote = document.querySelector<HTMLParagraphElement>("#export-note")!;
@@ -3020,7 +3020,8 @@ function chosenPlayExport(): { layout: PlayLayout; page: PlayPage } {
 }
 
 
-btnExport.addEventListener("click", () => {
+function openExport() {
+  if (exporting) return;
   // Un scénario s'exporte en PDF, en Fountain et en Final Draft ; les autres formats de
   // texte, dans tous les formats d'export sauf ceux du scénario. Le RTF et
   // l'EPUB valent pour tous.
@@ -3052,7 +3053,7 @@ btnExport.addEventListener("click", () => {
   }
   exportDialog.returnValue = "cancel";
   exportDialog.showModal();
-});
+}
 
 // La mise en page d'une pièce n'a pas de sens pour l'EPUB, qui a une seule
 // allure et pas de format de page : son choix est grisé quand l'EPUB est coché,
@@ -3175,7 +3176,7 @@ exportDialog.addEventListener("close", async () => {
   });
   if (!path) return;
 
-  btnExport.disabled = true;
+  exporting = true;
   setStatus(`Export ${FORMATS[format]} en cours…`);
   const start = performance.now();
   try {
@@ -3230,7 +3231,7 @@ exportDialog.addEventListener("close", async () => {
   } catch (error) {
     setStatus(`l'export a échoué (${error})`, true);
   } finally {
-    btnExport.disabled = nothingToSave();
+    exporting = false;
   }
 });
 
@@ -3258,7 +3259,8 @@ function loadTestText() {
 }
 
 // « Nouveau » propose les mêmes formats que l'accueil, dans une boîte de
-// dialogue : ses cartes sont des copies de celles de l'accueil.
+// dialogue : ses cartes sont des copies de celles de l'accueil. La page
+// blanche, cachée sur l'accueil, reste proposée dans la boîte.
 const homeFormats = document.querySelector<HTMLUListElement>("#formats")!;
 const formatDialog = document.querySelector<HTMLDialogElement>("#format-dialog")!;
 const formatChoices = document.querySelector<HTMLUListElement>("#format-choices")!;
@@ -3266,6 +3268,7 @@ const formatChoices = document.querySelector<HTMLUListElement>("#format-choices"
 for (const item of homeFormats.children) {
   const copy = item.cloneNode(true) as HTMLLIElement;
   copy.querySelector("button")!.removeAttribute("id");
+  copy.hidden = false;
   formatChoices.append(copy);
 }
 
@@ -4056,7 +4059,7 @@ const ACTIONS: Record<string, () => void> = {
   "file-save": saveDocument,
   "file-save-as": saveDocumentAs,
   "file-make-project": makeProject,
-  "file-export": () => btnExport.click(),
+  "file-export": openExport,
   "file-format": chooseFormat,
   "file-layout": chooseLayout,
   "file-find": openSearch,
@@ -4163,7 +4166,7 @@ function runAction(id: string) {
     return;
   }
   if (id === "view-board" && currentFormat === "vanilla") {
-    setStatus("Le format page blanche n'a pas de cork board : le texte est d'un seul tenant.");
+    setStatus("Le format page blanche n'a pas de vue Tableau : le texte est d'un seul tenant.");
     return;
   }
   if (id.startsWith("people-")) {
