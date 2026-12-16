@@ -37,7 +37,8 @@ import {
   upperCaseSceneHeadings,
 } from "./fountain";
 import type { LineKind } from "./fountain";
-import { savedMessage } from "./dates";
+import { clock, savedMessage } from "./dates";
+import { AUTOSAVE_INTERVAL, autosaveDecision, serializeRecovery } from "./autosave";
 import { PROJECT_FILE, newProjet, normalizeProjet, projectFolderName, projectOpening, projectTextName, serializeProjet } from "./projet";
 import type { Projet } from "./projet";
 import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
@@ -2304,6 +2305,85 @@ function setStatus(message: string, error = false) {
   fileStatus.classList.toggle("error", error);
 }
 
+// Enregistrement automatique, toutes les 5 minutes (enregistrement-automatique.md).
+// Date de modification du fichier du texte, lue après chaque lecture et chaque
+// écriture : une autre date au moment d'enregistrer veut dire qu'un autre
+// logiciel l'a modifié.
+let knownModified: number | undefined;
+let autosaveSuspended = false;
+// Le texte affiché est celui de la copie de secours : il en est le propriétaire.
+let recoveryOwned = false;
+// Une copie d'une session précédente, ni reprise ni effacée : elle n'est pas
+// remplacée par celle d'un autre texte.
+let recoveryPending = false;
+let recoveryFile: string | undefined;
+
+async function recoveryPath(): Promise<string> {
+  return (recoveryFile ??= await invoke<string>("recovery_path"));
+}
+
+async function deleteRecovery() {
+  recoveryOwned = false;
+  recoveryPending = false;
+  try {
+    await invoke("delete_recovery");
+  } catch (error) {
+    setStatus(`la copie de secours n'a pas pu être effacée (${error})`, true);
+  }
+}
+
+async function rememberModified(path: string | undefined) {
+  knownModified = path ? await invoke<number>("file_modified", { path }).catch(() => undefined) : undefined;
+}
+
+function suspensionMessage(path: string) {
+  setStatus(`« ${path.split(/[\\/]/).pop()} » a été modifié par un autre logiciel : l'enregistrement automatique est suspendu. Ctrl+S remplacera le fichier par ce texte.`, true);
+}
+
+async function autosaveTick() {
+  const decision = autosaveDecision({
+    hasText: !nothingToSave(),
+    dirty,
+    hasPath: currentPath !== undefined,
+    busy: exporting || document.querySelector("dialog[open]") !== null,
+    suspended: autosaveSuspended,
+  });
+  if (decision === "rien") return;
+  if (decision === "suspendu") return suspensionMessage(currentPath!);
+  if (decision === "fichier") {
+    const path = currentPath!;
+    const modified = await invoke<number>("file_modified", { path }).catch(() => undefined);
+    if (knownModified !== undefined && modified !== undefined && modified !== knownModified) {
+      autosaveSuspended = true;
+      return suspensionMessage(path);
+    }
+    await writeDocument(path, true);
+    return;
+  }
+  if (recoveryPending) {
+    setStatus("une copie de secours plus ancienne attend d'être reprise ou effacée, au prochain lancement : ce texte-ci n'a pas de copie de secours. Ctrl+S pour le ranger dans un projet.", true);
+    return;
+  }
+  const copy = serializeRecovery({
+    version: 1,
+    format: currentFormat,
+    text: view.state.doc.toString(),
+    model: currentChoice.model,
+    target: currentChoice.target,
+    importName: importName ?? null,
+    savedAt: Date.now(),
+  });
+  try {
+    await invoke("write_text_file", { path: await recoveryPath(), contents: copy });
+    recoveryOwned = true;
+    setStatus(`Copie de secours à ${clock(new Date())} : Ctrl+S pour ranger ce texte dans un projet.`);
+  } catch (error) {
+    setStatus(`la copie de secours n'a pas pu être écrite (${error}). Elle sera retentée dans 5 minutes.`, true);
+  }
+}
+
+window.setInterval(() => void autosaveTick(), AUTOSAVE_INTERVAL);
+
 let recents: Recent[] = loadRecents();
 
 // Format retenu pour chaque fichier ; ceux des textes récents sont repris.
@@ -2355,6 +2435,10 @@ function forgetRecent(path: string) {
 // l'ancien texte. Hors série, series est omis : le texte n'est plus un épisode ;
 // hors projet, project l'est aussi.
 function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice, series?: typeof currentSeries, project?: typeof currentProject) {
+  // Le texte de la copie de secours est remplacé : l'auteur l'a abandonné
+  // (la confirmation l'a demandé s'il était modifié), sa copie disparaît.
+  if (recoveryOwned) void deleteRecovery();
+  autosaveSuspended = false;
   currentSeries = series;
   currentProject = project;
   refreshSeries();
@@ -2383,6 +2467,7 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
   setDirty(false);
   scheduleCounts(view);
   view.focus();
+  void rememberModified(path);
 }
 
 // Action en attente de confirmation, quand le texte actuel n'est pas enregistré.
@@ -2778,7 +2863,7 @@ function requestOpenDocument() {
 }
 
 // Renvoie true si le texte et ses fiches ont été écrits.
-async function writeDocument(path: string): Promise<boolean> {
+async function writeDocument(path: string, auto = false): Promise<boolean> {
   // La liste en tête de pièce est mise à jour avant d'être enregistrée.
   rewriteCast();
   // Le texte est relevé avant l'écriture : une frappe pendant l'enregistrement
@@ -2801,8 +2886,13 @@ async function writeDocument(path: string): Promise<boolean> {
     // De même pour le dictionnaire et les remarques ignorées du texte.
     if (!currentProject) rememberTextData();
     setDirty(view.state.doc.toString() !== text);
+    // Le fichier est maintenant celui de l'app : l'enregistrement automatique
+    // reprend, et une copie de secours n'a plus lieu d'être.
+    await rememberModified(path);
+    autosaveSuspended = false;
+    if (recoveryOwned) await deleteRecovery();
     const now = new Date();
-    setStatus(savedMessage(now, now, path));
+    setStatus(auto ? `Enregistré automatiquement à ${clock(now)} : ${path.split(/[\\/]/).pop()}` : savedMessage(now, now, path));
     // Le chemin complet reste lisible au survol.
     fileStatus.title = path;
     // Les fiches suivent le texte, dans un fichier à côté de lui. La série
@@ -2813,7 +2903,7 @@ async function writeDocument(path: string): Promise<boolean> {
     if (currentSeries.index !== BIBLE) currentSeries.serie.last = currentSeries.index;
     return (await writeSerie()) && fiches;
   } catch (error) {
-    setStatus(`l'enregistrement a échoué (${error})`, true);
+    setStatus(auto ? `l'enregistrement automatique a échoué (${error}). Il sera retenté dans 5 minutes.` : `l'enregistrement a échoué (${error})`, true);
     return false;
   }
 }
@@ -4039,8 +4129,10 @@ async function editClipboard(action: "cut" | "copy" | "paste") {
 let closing = false;
 
 function requestQuit() {
-  confirmDiscard("Quitter Schreibdrang", "Abandonner et quitter", () => {
+  confirmDiscard("Quitter Schreibdrang", "Abandonner et quitter", async () => {
     closing = true;
+    // Quitter en abandonnant un texte sans fichier efface sa copie de secours.
+    if (recoveryOwned) await deleteRecovery();
     getCurrentWindow().destroy();
   });
 }

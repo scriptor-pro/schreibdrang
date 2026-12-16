@@ -24,7 +24,7 @@ const copy: Recovery = {
   format: "roman",
   text: "# Chapitre un\n\nLe corps gisait sous la verrière.",
   model: "",
-  target: "",
+  target: 110,
   importName: null,
   savedAt: new Date(2026, 11, 16, 17, 42).getTime(),
 };
@@ -32,7 +32,7 @@ const copy: Recovery = {
 test("une copie de secours se relit telle qu'elle a été écrite", () => {
   assert.deepEqual(parseRecovery(serializeRecovery(copy)), copy);
   assert.ok(serializeRecovery(copy).endsWith("}\n"));
-  const scenario = { ...copy, format: "scenario" as const, model: "save-the-cat", target: "110", importName: "brouillon" };
+  const scenario = { ...copy, format: "scenario" as const, model: "save-the-cat", target: 95, importName: "brouillon" };
   assert.deepEqual(parseRecovery(serializeRecovery(scenario)), scenario);
 });
 
@@ -47,7 +47,7 @@ test("une copie abîmée ou inconnue n'est pas lue", () => {
 
 test("une copie sans modèle ni nom d'import se lit avec des valeurs vides", () => {
   const { model, target, importName, ...rest } = copy;
-  assert.deepEqual(parseRecovery(JSON.stringify(rest)), { ...copy, model: "", target: "", importName: null });
+  assert.deepEqual(parseRecovery(JSON.stringify(rest)), { ...copy, model: "", target: 110, importName: null });
 });
 
 test("le début d'un texte, sans les marques de titre", () => {

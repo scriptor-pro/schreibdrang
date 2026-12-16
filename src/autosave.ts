@@ -4,6 +4,7 @@
 
 import { clock } from "./dates.ts";
 import { FORMATS, FORMAT_NAMES, type Format } from "./recents.ts";
+import { DEFAULT_TARGET } from "./templates.ts";
 
 export const AUTOSAVE_INTERVAL = 5 * 60 * 1000;
 
@@ -28,7 +29,7 @@ export interface Recovery {
   format: Format;
   text: string;
   model: string;
-  target: string;
+  target: number;
   importName: string | null;
   savedAt: number;
 }
@@ -55,7 +56,7 @@ export function parseRecovery(raw: string): Recovery | undefined {
     format: r.format as Format,
     text: r.text,
     model: typeof r.model === "string" ? r.model : "",
-    target: typeof r.target === "string" ? r.target : "",
+    target: typeof r.target === "number" && Number.isFinite(r.target) ? r.target : DEFAULT_TARGET,
     importName: typeof r.importName === "string" ? r.importName : null,
     savedAt: r.savedAt,
   };
