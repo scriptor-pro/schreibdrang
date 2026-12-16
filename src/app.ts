@@ -38,6 +38,8 @@ import {
 } from "./fountain";
 import type { LineKind } from "./fountain";
 import { savedMessage } from "./dates";
+import { PROJECT_FILE, normalizeProjet, projectOpening } from "./projet";
+import type { Projet } from "./projet";
 import { sceneFromMarkdown, sceneInsertion } from "./scene-import";
 import { DEFAULT_SETUP, formatDecimal, knownSetup, loadSetups, normalizeSetup, saveSetups, setupMessage, sheetStyle, withSetup } from "./miseenpage";
 import type { PageSetup } from "./miseenpage";
@@ -272,6 +274,10 @@ let currentSetup: PageSetup = { ...DEFAULT_SETUP };
 // Série dont le texte affiché est un épisode : son contenu, son dossier et le
 // rang de l'épisode. Indéfinie pour un texte ordinaire.
 let currentSeries: { serie: Serie; dir: string; index: number } | undefined;
+
+// Projet dont le texte affiché est le texte : son contenu et son dossier.
+// Ses réglages viennent de projet.json, pas du stockage local. Indéfini hors projet.
+let currentProject: { projet: Projet; dir: string } | undefined;
 
 // Titre et œuvre d'origine saisis pour la couverture du scénario affiché.
 let coverTitle = "";
@@ -1724,6 +1730,7 @@ let fichesGeneration = 0;
 
 // Les fiches d'une série sont communes à tous ses épisodes.
 function fichesPath(textPath: string): string {
+  if (currentProject) return currentProject.dir + SERIE_SHEETS;
   return currentSeries ? currentSeries.dir + SERIE_SHEETS : sidecarPath(textPath);
 }
 
@@ -2275,7 +2282,7 @@ const fileStatus = document.querySelector<HTMLSpanElement>("#export-status")!;
 
 const TEXT_FILTERS = [{ name: "Texte Markdown", extensions: ["md", "txt"] }];
 const FOUNTAIN_FILTERS = [{ name: "Scénario Fountain", extensions: ["fountain", "txt"] }];
-const OPEN_FILTERS = [{ name: "Texte, scénario, série ou document", extensions: ["md", "txt", "fountain", "fdx", "json", "odt", "docx", "rtf"] }];
+const OPEN_FILTERS = [{ name: "Texte, scénario, série, projet ou document", extensions: ["md", "txt", "fountain", "fdx", "json", "odt", "docx", "rtf"] }];
 
 function setStatus(message: string, error = false) {
   fileStatus.textContent = error ? `Erreur : ${message}` : message;
@@ -2305,9 +2312,16 @@ function rememberSetup(path: string) {
   saveSetups(setups);
 }
 
-// Une série est retenue comme une seule entrée, par son serie.json.
+// Une série est retenue comme une seule entrée, par son serie.json ; un
+// projet aussi, par son projet.json, et son format reste dans ce fichier.
 function rememberRecent(path: string) {
   const series = currentSeries;
+  const project = currentProject;
+  if (project) {
+    recents = addRecent(recents, project.dir + PROJECT_FILE, currentFormat, new Date(), { projet: true, title: project.projet.title });
+    saveRecents(recents);
+    return;
+  }
   if (series) path = series.dir + SERIE_FILE;
   recents = addRecent(recents, path, currentFormat, new Date(), series && { serie: series.serie.forme, title: series.serie.title });
   saveRecents(recents);
@@ -2322,18 +2336,22 @@ function forgetRecent(path: string) {
 
 // Remplace le texte affiché. Un nouvel état, plutôt qu'un remplacement du
 // texte : l'historique d'annulation repart de zéro et Ctrl + Z ne ramène pas
-// l'ancien texte. Hors série, series est omis : le texte n'est plus un épisode.
-function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice, series?: typeof currentSeries) {
+// l'ancien texte. Hors série, series est omis : le texte n'est plus un épisode ;
+// hors projet, project l'est aussi.
+function loadDocument(text: string, path: string | undefined, format: Format, choice?: Choice, series?: typeof currentSeries, project?: typeof currentProject) {
   currentSeries = series;
+  currentProject = project;
   refreshSeries();
   movedHeading = undefined;
   movedAt = undefined;
   // Le choix d'un fichier est celui que l'app a retenu ; un texte neuf apporte le sien.
   currentChoice = choice ?? (path ? knownChoice(choices, path) : NO_MODEL);
-  currentSetup = path ? knownSetup(setups, path) : { ...DEFAULT_SETUP };
+  currentSetup = project ? { ...(project.projet.setup ?? DEFAULT_SETUP) } : path ? knownSetup(setups, path) : { ...DEFAULT_SETUP };
   // Les remarques du texte précédent disparaissent avec lui.
   corrector.clear();
-  currentTextData = path ? knownTextData(textsData, path) : emptyTextData();
+  currentTextData = project
+    ? { words: [...project.projet.dictionary], ignored: [...project.projet.ignored] }
+    : path ? knownTextData(textsData, path) : emptyTextData();
   setFormat(format);
   ({ title: coverTitle, source: coverSource } = loadCover(path));
   // Dans une série, la page de titre est celle de la série : son titre, puis l'épisode.
@@ -2485,6 +2503,40 @@ async function openSeries(seriePath: string, index?: number): Promise<boolean> {
   return true;
 }
 
+// Ouvre un projet sur son texte. Renvoie faux si le projet n'a pas pu être
+// ouvert ; rien n'est alors modifié.
+async function openProject(projetPath: string): Promise<boolean> {
+  let raw: string;
+  try {
+    raw = await invoke<string>("read_text_file", { path: projetPath });
+  } catch (error) {
+    forgetRecent(projetPath);
+    setStatus(`l'ouverture de ${projetPath} a échoué (${error})`, true);
+    return false;
+  }
+  const projet = normalizeProjet(raw);
+  if (!projet) {
+    setStatus(`Le projet ${projetPath} est illisible : il n'a pas été ouvert, et aucun de ses fichiers n'a été modifié.`, true);
+    return false;
+  }
+  const dir = dirOf(projetPath);
+  const path = dir + projet.text;
+  let text: string;
+  try {
+    text = await invoke<string>("read_text_file", { path });
+  } catch {
+    forgetRecent(projetPath);
+    setStatus(`Le texte du projet (${path}) est introuvable : le projet n'a pas été ouvert.`, true);
+    return false;
+  }
+  // Le projet est posé avant le chargement : les fiches lues sont celles du projet.
+  loadDocument(text, path, projet.format, { model: projet.model, target: projet.target }, undefined, { projet, dir });
+  rememberRecent(path);
+  setStatus(`Ouvert : ${path}`);
+  fileStatus.title = path;
+  return true;
+}
+
 // Renvoie true si serie.json a été écrit.
 async function writeSerie(): Promise<boolean> {
   if (!currentSeries) return true;
@@ -2632,13 +2684,31 @@ async function openDocument() {
     await openSeries(path);
     return;
   }
+  if (name === PROJECT_FILE) {
+    await openProject(path);
+    return;
+  }
   if (/\.fdx$/i.test(path)) {
     await importFdx(path);
     return;
   }
   if (/\.json$/i.test(path)) {
-    setStatus("Ce fichier n'est pas une série Schreibdrang.", true);
+    setStatus("Ce fichier n'est ni une série ni un projet Schreibdrang.", true);
     return;
+  }
+  // Le texte cité par le projet.json de son dossier ouvre le projet.
+  if (/\.(fountain|md)$/i.test(path)) {
+    const projetPath = dirOf(path) + PROJECT_FILE;
+    const raw = await invoke<string | null>("read_optional_text_file", { path: projetPath }).catch(() => undefined);
+    const opening = projectOpening(raw, path);
+    if (opening === "illisible") {
+      setStatus(`Le projet ${projetPath} est illisible : il n'a pas été ouvert, et aucun de ses fichiers n'a été modifié.`, true);
+      return;
+    }
+    if (opening === "projet") {
+      await openProject(projetPath);
+      return;
+    }
   }
   // Un épisode cité par le serie.json de son dossier ouvre la série sur cet épisode.
   if (/\.(fountain|md)$/i.test(path)) {
@@ -3013,10 +3083,10 @@ exportDialog.addEventListener("close", async () => {
 recentsList.addEventListener("click", (event) => {
   const path = (event.target as Element).closest<HTMLButtonElement>("button.recent")?.dataset.path;
   if (!path) return;
-  const series = recents.find((recent) => recent.path === path)?.serie;
+  const recent = recents.find((entry) => entry.path === path);
   confirmDiscard("Ouvrir un texte", "Abandonner et ouvrir", async () => {
     // Un fichier disparu sort de la liste : l'accueil est redessiné.
-    if (!(await (series ? openSeries(path) : openPath(path)))) renderRecents(recents);
+    if (!(await openRecent(path, recent))) renderRecents(recents);
   });
 });
 
@@ -3964,9 +4034,13 @@ listen<string>("menu", (event) => runAction(event.payload));
 
 // Au lancement : l'accueil, ou le dernier texte si le réglage le demande. Si
 // ce texte ne peut pas être rouvert, l'accueil s'affiche avec l'erreur.
+function openRecent(path: string, recent: Recent | undefined): Promise<boolean> {
+  return recent?.serie ? openSeries(path) : recent?.projet ? openProject(path) : openPath(path);
+}
+
 async function start() {
   const last = settings.startup === "dernier" ? recents[0] : undefined;
-  if (!last || !(await (last.serie ? openSeries(last.path) : openPath(last.path)))) show("home");
+  if (!last || !(await openRecent(last.path, last))) show("home");
 }
 
 start();
