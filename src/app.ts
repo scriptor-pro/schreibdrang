@@ -1073,7 +1073,10 @@ let personal = loadPersonal();
 let textsData = loadTextsData();
 let currentTextData: TextData = emptyTextData();
 
+// Dans un projet, les réglages du texte vont dans projet.json, tout de suite :
+// ces gestes ne marquent pas le texte comme modifié.
 function rememberTextData() {
+  if (currentProject) return void writeProject();
   if (!currentPath) return;
   textsData = withTextData(textsData, currentPath, currentTextData);
   saveTextsData(textsData);
@@ -2309,6 +2312,7 @@ saveTexts(texts);
 let choices = loadChoices();
 
 function rememberChoice(path: string) {
+  if (currentProject) return void writeProject();
   choices = withChoice(choices, path, currentChoice);
   saveChoices(choices);
 }
@@ -2317,6 +2321,7 @@ function rememberChoice(path: string) {
 let setups = loadSetups();
 
 function rememberSetup(path: string) {
+  if (currentProject) return void writeProject();
   setups = withSetup(setups, path, currentSetup);
   saveSetups(setups);
 }
@@ -3316,6 +3321,7 @@ function chooseFormat() {
     refreshPeopleMenu();
     if (peopleEnabled()) openingProposals();
     if (currentPath) rememberRecent(currentPath);
+    if (currentProject) void writeProject();
     setStatus(`Ce texte est maintenant au format ${FORMAT_NAMES[format]}.`);
     view.focus();
   });
