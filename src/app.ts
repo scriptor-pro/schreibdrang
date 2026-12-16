@@ -2345,7 +2345,7 @@ async function autosaveTick() {
     hasText: !nothingToSave(),
     dirty,
     hasPath: currentPath !== undefined,
-    busy: exporting || document.querySelector("dialog[open]") !== null,
+    busy: exporting || abandoning || document.querySelector("dialog[open]") !== null,
     suspended: autosaveSuspended,
   });
   if (decision === "rien") return;
@@ -2353,6 +2353,9 @@ async function autosaveTick() {
   if (decision === "fichier") {
     const path = currentPath!;
     const modified = await invoke<number>("file_modified", { path }).catch(() => undefined);
+    // Pendant l'attente, un autre texte a pu s'ouvrir, ou celui-ci être
+    // enregistré : on n'écrit que le texte dont on a vérifié le fichier.
+    if (currentPath !== path || !dirty) return;
     if (knownModified !== undefined && modified !== undefined && modified !== knownModified) {
       autosaveSuspended = true;
       return suspensionMessage(path);
@@ -2439,6 +2442,7 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
   // (la confirmation l'a demandé s'il était modifié), sa copie disparaît.
   if (recoveryOwned) void deleteRecovery();
   autosaveSuspended = false;
+  abandoning = false;
   currentSeries = series;
   currentProject = project;
   refreshSeries();
@@ -2471,9 +2475,13 @@ function loadDocument(text: string, path: string | undefined, format: Format, ch
 }
 
 // Action en attente de confirmation, quand le texte actuel n'est pas enregistré.
-let pendingAction: (() => void) | undefined;
+let pendingAction: (() => void | Promise<void>) | undefined;
+// Vrai entre « Abandonner » et le texte suivant (sélecteur de fichier,
+// import en cours) : l'enregistrement automatique n'écrit pas ce que
+// l'auteur vient d'abandonner.
+let abandoning = false;
 
-function confirmDiscard(title: string, confirmLabel: string, action: () => void) {
+function confirmDiscard(title: string, confirmLabel: string, action: () => void | Promise<void>) {
   if (document.querySelector("dialog[open]")) return;
   if (!dirty) {
     action();
@@ -2747,6 +2755,8 @@ async function switchEpisode(index: number): Promise<void> {
   const series = currentSeries;
   const bible = index === BIBLE;
   if (!series || index === series.index || (!bible && !series.serie.episodes[index])) return;
+  // Un fichier modifié par un autre logiciel n'est remplacé que par Ctrl+S.
+  if (dirty && autosaveSuspended) return suspensionMessage(currentPath!);
   if (dirty && !(await saveDocument())) return;
   if (currentSeries !== series) return;
   const path = series.dir + (bible ? BIBLE_FILE : series.serie.episodes[index].file);
@@ -3048,7 +3058,9 @@ document.querySelector<HTMLButtonElement>("#new-cancel")!.addEventListener("clic
 newDialog.addEventListener("close", () => {
   const action = pendingAction;
   pendingAction = undefined;
-  if (newDialog.returnValue === "confirm") action?.();
+  if (newDialog.returnValue !== "confirm" || !action) return;
+  abandoning = true;
+  void Promise.resolve(action()).finally(() => (abandoning = false));
 });
 
 // ---------------------------------------------------------------------------
@@ -4301,7 +4313,7 @@ async function openAtLaunch() {
 }
 
 // Au lancement, une copie de secours passe avant tout : l'app l'annonce et
-// propose de la reprendre. Renvoie vrai si la boîte est ouverte.
+// propose de la reprendre. Renvoie « ouverte » si la boîte est affichée.
 const recoveryDialog = document.querySelector<HTMLDialogElement>("#recovery-dialog")!;
 
 async function offerRecovery(): Promise<"aucune" | "ouverte" | "illisible"> {
@@ -4310,9 +4322,10 @@ async function offerRecovery(): Promise<"aucune" | "ouverte" | "illisible"> {
   try {
     path = await recoveryPath();
     raw = await invoke<string | null>("read_optional_text_file", { path });
-  } catch (error) {
-    setStatus(`la copie de secours n'a pas pu être lue (${error})`, true);
-    return "aucune";
+  } catch {
+    // Illisible : elle ne doit pas être remplacée par la copie d'un autre texte.
+    recoveryPending = true;
+    return "illisible";
   }
   if (raw === null) return "aucune";
   // Une copie illisible n'est ni effacée ni remplacée : on peut encore l'ouvrir
@@ -4348,7 +4361,7 @@ async function start() {
   if (recovery === "ouverte") return;
   await openAtLaunch();
   // Le message de la copie illisible passe après celui de l'ouverture.
-  if (recovery === "illisible") setStatus(`la copie de secours est illisible : elle a été laissée telle quelle, dans ${recoveryFile}.`, true);
+  if (recovery === "illisible") setStatus(`la copie de secours est illisible : elle a été laissée telle quelle, dans ${recoveryFile ?? "le dossier de données de l'app"}.`, true);
 }
 
 start();
