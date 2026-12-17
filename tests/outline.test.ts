@@ -29,7 +29,8 @@ test("un chapitre sans scène garde son texte", () => {
 test("un texte sans chapitre est conservé en entier", () => {
   const text = "Un texte libre.\n\n## Un intertitre\n\nLa suite.\n";
   const outline = parseDocument(text);
-  assert.deepEqual(outline.chapters, []);
+  assert.equal(outline.preamble, "Un texte libre.");
+  assert.deepEqual(outline.chapters, [{ heading: "", intro: "", scenes: [{ heading: "## Un intertitre", body: "La suite." }] }]);
   assert.equal(serializeDocument(outline), text);
 });
 
@@ -80,4 +81,11 @@ test("une nouvelle scène en fin de texte, ou dans un texte vide", () => {
   const empty = newHeading("", 0, 1);
   assert.equal(empty.insert, "# Chapitre 1\n\n");
   assert.deepEqual(empty.title, [2, 12]);
+});
+
+test("les scènes placées avant le premier chapitre forment une colonne sans titre", () => {
+  const text = "## Chapitre un\n\nIl pleuvait.\n\n## Le pont\n\nElle traversa.\n\n# Chapitre 2\n\n## Le quai\n\nRien.\n";
+  const outline = parseDocument(text);
+  assert.deepEqual(outline.chapters.map((c) => [c.heading, c.scenes.length]), [["", 2], ["# Chapitre 2", 1]]);
+  assert.equal(serializeDocument(outline), text);
 });

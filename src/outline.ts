@@ -43,8 +43,10 @@ export function parseDocument(text: string): Outline {
       scene = undefined;
       chapter = { heading: line, intro: "", scenes: [] };
       outline.chapters.push(chapter);
-    } else if (line.startsWith("## ") && chapter) {
+    } else if (line.startsWith("## ")) {
       flush();
+      // Une scène avant le premier chapitre ouvre une colonne sans titre.
+      if (!chapter) outline.chapters.push((chapter = { heading: "", intro: "", scenes: [] }));
       scene = { heading: line, body: "" };
       chapter.scenes.push(scene);
     } else {

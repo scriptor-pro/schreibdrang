@@ -1945,7 +1945,7 @@ function buildBoard() {
     const heading = document.createElement("h2");
     // Un scénario sans section n'a qu'une colonne, sans titre dans le texte ;
     // dans une pièce, ce sont les scènes écrites avant le premier acte.
-    heading.textContent = chapter.heading.replace(/^#\s*/, "") || (currentFormat === "theatre" ? "Avant le premier acte" : "Scènes");
+    heading.textContent = chapter.heading.replace(/^#\s*/, "") || (currentFormat === "theatre" ? "Avant le premier acte" : currentFormat === "roman" ? "Avant le premier chapitre" : "Scènes");
     heading.tabIndex = 0;
     heading.setAttribute("aria-roledescription", "chapitre déplaçable");
     heading.setAttribute("aria-describedby", "board-help");
