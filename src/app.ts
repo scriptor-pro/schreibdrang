@@ -1246,7 +1246,8 @@ function createState(doc: string): EditorState {
           // l'invitation à créer une fiche.
           margin: "0 auto",
           padding: "2rem 2rem 40vh",
-          backgroundColor: "var(--ecr-sheet)",
+          // Pas de fond de feuille pour l'instant : posé ici, il cachait la
+          // sélection, que CodeMirror dessine sous le texte (voir A-FAIRE.md).
           caretColor: "var(--ink)",
         },
         // Le curseur et la sélection de CodeMirror sont pensés pour un fond
