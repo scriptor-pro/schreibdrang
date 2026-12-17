@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseDocument, parseNovella, serializeDocument } from "../src/outline.ts";
+import { newHeading, parseDocument, parseNovella, serializeDocument } from "../src/outline.ts";
 
 test("un texte découpé puis réécrit sans changement reste identique", () => {
   const text = "# Chapitre 1\n\n## Le pont\n\nElle traversa.\n\n## La gare\n\nLe train n'arriva pas.\n\n# Chapitre 2\n\n## Le quai\n\nIl pleuvait.\n";
@@ -64,4 +64,20 @@ test("une nouvelle sans titre de scène n'a aucune fiche, et son texte est gard�
   const outline = parseNovella("Un seul bloc.\n\nDeux paragraphes.\n");
   assert.deepEqual(outline.chapters, []);
   assert.equal(serializeDocument(outline), "Un seul bloc.\n\nDeux paragraphes.\n");
+});
+
+test("un nouveau chapitre suit la ligne du curseur et prend le numéro suivant", () => {
+  const text = "# Chapitre 1\n\nElle traversa le pont.\n\n# Chapitre 2\n";
+  const { at, insert, title } = newHeading(text, 16, 1);
+  const result = text.slice(0, at) + insert + text.slice(at);
+  assert.equal(result, "# Chapitre 1\n\nElle traversa le pont.\n\n# Chapitre 2\n\n# Chapitre 2\n");
+  assert.equal(result.slice(...title), "Chapitre 2");
+});
+
+test("une nouvelle scène en fin de texte, ou dans un texte vide", () => {
+  const { insert } = newHeading("Il pleuvait.", 3, 2);
+  assert.equal(insert, "\n\n## Nouvelle scène\n\n");
+  const empty = newHeading("", 0, 1);
+  assert.equal(empty.insert, "# Chapitre 1\n\n");
+  assert.deepEqual(empty.title, [2, 12]);
 });

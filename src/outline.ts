@@ -98,3 +98,16 @@ export function serializeDocument(outline: Outline): string {
   }
   return parts.length ? parts.join("\n\n") + "\n" : "";
 }
+
+// Titre à insérer pour un nouveau chapitre (niveau 1) ou une nouvelle scène
+// (niveau 2) : après la ligne du curseur, pour ne pas la couper. Le chapitre
+// prend le numéro qui suit ceux qui le précèdent ; title délimite le titre
+// proposé, à sélectionner pour qu'il soit remplacé dès la frappe.
+export function newHeading(text: string, pos: number, level: 1 | 2): { at: number; insert: string; title: [number, number] } {
+  const end = text.indexOf("\n", pos);
+  const at = end === -1 ? text.length : end;
+  const name = level === 1 ? `Chapitre ${(text.slice(0, at).match(/^# /gm)?.length ?? 0) + 1}` : "Nouvelle scène";
+  const prefix = (at > 0 ? "\n\n" : "") + "#".repeat(level) + " ";
+  const start = at + prefix.length;
+  return { at, insert: prefix + name + (end === -1 ? "\n\n" : ""), title: [start, start + name.length] };
+}

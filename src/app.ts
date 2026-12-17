@@ -18,7 +18,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { FORMAT_NAMES, recentName, recentsList, renderRecents } from "./home";
-import { parseDocument, parseNovella, serializeDocument } from "./outline";
+import { newHeading, parseDocument, parseNovella, serializeDocument } from "./outline";
 import { fileKind, importedName, knownChoice, knownFormat, loadChoices, loadTexts, saveChoices, saveTexts, withChoice, withFormat, withRecents } from "./textes";
 import { NO_MODEL, TEMPLATES, choiceMessage, consignesByPage, findTemplate, normalizeChoice, normalizeTarget, shownConsignes } from "./templates";
 import type { Choice, Consigne } from "./templates";
@@ -4191,6 +4191,8 @@ const ACTIONS: Record<string, () => void> = {
   "edit-copy": () => editClipboard("copy"),
   "edit-paste": () => editClipboard("paste"),
   "edit-select-all": () => selectAll(view),
+  "edit-new-chapter": () => insertHeading(1),
+  "edit-new-scene": () => insertHeading(2),
   "edit-nbsp": toggleNbsp,
   "edit-settings": openSettings,
   "view-home": () => show("home"),
@@ -4230,6 +4232,24 @@ const NEEDS_TEXT = new Set(["file-import-scene", "file-save", "file-save-as", "f
 // la même action n'est exécutée qu'une fois par quart de seconde.
 let lastAction = "";
 let lastActionTime = 0;
+
+// Nouveau chapitre (roman) ou nouvelle scène (roman, nouvelle), après la
+// ligne du curseur ; son titre est sélectionné pour être remplacé à la frappe.
+function insertHeading(level: 1 | 2) {
+  const text = view.state.doc.toString();
+  const pos = view.state.selection.main.head;
+  if (currentFormat !== "roman" && !(level === 2 && currentFormat === "nouvelle")) {
+    setStatus(level === 1 ? "Les chapitres sont propres au format roman." : "Les scènes sont propres aux formats roman et nouvelle.");
+    return;
+  }
+  const { at, insert, title } = newHeading(text, pos, level);
+  if (level === 2 && currentFormat === "roman" && !/^# /m.test(text.slice(0, at))) {
+    setStatus("Une scène se place dans un chapitre : crée d'abord un chapitre.");
+    return;
+  }
+  view.dispatch({ changes: { from: at, insert }, selection: { anchor: title[0], head: title[1] }, scrollIntoView: true });
+  view.focus();
+}
 
 function runAction(id: string) {
   const now = performance.now();
