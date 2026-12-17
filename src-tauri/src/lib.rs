@@ -941,9 +941,13 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         .enabled(false)
         .build(app)?;
 
+    // Vide au lancement : la page le remplit avec set_recent_files.
+    let recent = SubmenuBuilder::with_id(app, "file-recent", "Ouvrir un fichier récent").build()?;
+
     let file = SubmenuBuilder::new(app, "Fichier")
         .item(&item("file-new", "Nouveau", Some("CmdOrCtrl+N"))?)
         .item(&item("file-open", "Ouvrir…", Some("CmdOrCtrl+O"))?)
+        .item(&recent)
         .item(&import_scene)
         .separator()
         .item(&item("file-save", "Enregistrer", Some("CmdOrCtrl+S"))?)
@@ -1133,6 +1137,28 @@ fn set_menu_item_checked(app: AppHandle, id: String, checked: bool) -> Result<()
     Err(format!("Case de menu inconnue : {id}"))
 }
 
+/// Remplace les entrées du sous-menu des fichiers récents ; l'entrée n porte
+/// l'identifiant « file-recent-n ».
+#[tauri::command]
+fn set_recent_files(app: AppHandle, labels: Vec<String>) -> Result<(), String> {
+    let menu = app.menu().ok_or("Barre de menu introuvable")?;
+    let submenu = menu
+        .items()
+        .map_err(|e| e.to_string())?
+        .iter()
+        .filter_map(|entry| entry.as_submenu().and_then(|file| file.get("file-recent")))
+        .find_map(|found| found.as_submenu().cloned())
+        .ok_or("Sous-menu des récents introuvable")?;
+    for entry in submenu.items().map_err(|e| e.to_string())? {
+        submenu.remove(&entry).map_err(|e| e.to_string())?;
+    }
+    for (index, label) in labels.iter().enumerate() {
+        let entry = MenuItemBuilder::with_id(format!("file-recent-{index}"), label).build(&app).map_err(|e| e.to_string())?;
+        submenu.append(&entry).map_err(|e| e.to_string())?;
+    }
+    submenu.set_enabled(!labels.is_empty()).map_err(|e| e.to_string())
+}
+
 /// Affiche ou masque la barre de menu (masquée en plein écran).
 #[tauri::command]
 fn set_menu_visible(window: WebviewWindow, visible: bool) -> Result<(), String> {
@@ -1174,7 +1200,8 @@ pub fn run() {
             list_monospace_fonts,
             set_menu_item_enabled,
             set_menu_item_checked,
-            set_menu_visible
+            set_menu_visible,
+            set_recent_files
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

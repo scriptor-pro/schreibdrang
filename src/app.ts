@@ -17,7 +17,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { readText, writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { FORMAT_NAMES, recentsList, renderRecents } from "./home";
+import { FORMAT_NAMES, recentName, recentsList, renderRecents } from "./home";
 import { parseDocument, parseNovella, serializeDocument } from "./outline";
 import { fileKind, importedName, knownChoice, knownFormat, loadChoices, loadTexts, saveChoices, saveTexts, withChoice, withFormat, withRecents } from "./textes";
 import { NO_MODEL, TEMPLATES, choiceMessage, consignesByPage, findTemplate, normalizeChoice, normalizeTarget, shownConsignes } from "./templates";
@@ -2419,11 +2419,13 @@ function rememberRecent(path: string) {
   if (project) {
     recents = addRecent(recents, project.dir + PROJECT_FILE, currentFormat, new Date(), { projet: true, title: project.projet.title });
     saveRecents(recents);
+    syncRecentsMenu();
     return;
   }
   if (series) path = series.dir + SERIE_FILE;
   recents = addRecent(recents, path, currentFormat, new Date(), series && { serie: series.serie.forme, title: series.serie.title });
   saveRecents(recents);
+  syncRecentsMenu();
   texts = withFormat(texts, path, currentFormat);
   saveTexts(texts);
 }
@@ -2431,7 +2433,18 @@ function rememberRecent(path: string) {
 function forgetRecent(path: string) {
   recents = removeRecent(recents, path);
   saveRecents(recents);
+  syncRecentsMenu();
 }
+
+// Le sous-menu Fichier > Ouvrir un fichier récent suit la liste.
+function syncRecentsMenu() {
+  const labels = recents.map((recent) => {
+    const { title, parts } = recentName(recent);
+    return `${title} — ${parts.join("/") || "/"}`;
+  });
+  invoke("set_recent_files", { labels }).catch((error) => console.error(error));
+}
+syncRecentsMenu();
 
 // Remplace le texte affiché. Un nouvel état, plutôt qu'un remplacement du
 // texte : l'historique d'annulation repart de zéro et Ctrl + Z ne ramène pas
@@ -3345,13 +3358,16 @@ exportDialog.addEventListener("close", async () => {
 // chaque ligne porte le chemin de son fichier.
 recentsList.addEventListener("click", (event) => {
   const path = (event.target as Element).closest<HTMLButtonElement>("button.recent")?.dataset.path;
-  if (!path) return;
   const recent = recents.find((entry) => entry.path === path);
+  if (recent) requestOpenRecent(recent);
+});
+
+function requestOpenRecent(recent: Recent) {
   confirmDiscard("Ouvrir un texte", "Abandonner et ouvrir", async () => {
     // Un fichier disparu sort de la liste : l'accueil est redessiné.
-    if (!(await openRecent(path, recent))) renderRecents(recents);
+    if (!(await openRecent(recent.path, recent))) renderRecents(recents);
   });
-});
+}
 
 function loadTestText() {
   confirmDiscard("Charger le texte de test", "Abandonner et charger", () => {
@@ -4296,6 +4312,8 @@ function runAction(id: string) {
     setStatus("Il n'y a pas encore de texte : crée ou ouvre d'abord un texte.");
     return;
   }
+  const recent = id.startsWith("file-recent-") ? recents[Number(id.slice("file-recent-".length))] : undefined;
+  if (recent) return requestOpenRecent(recent);
   ACTIONS[id]?.();
 }
 

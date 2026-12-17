@@ -25,8 +25,8 @@ test("un texte déjà présent remonte en tête, sans doublon", () => {
 
 test("la liste ne dépasse pas cinq textes", () => {
   let list = normalizeRecents([]);
-  for (const name of ["1", "2", "3", "4", "5", "6"]) list = addRecent(list, `/${name}.md`, "roman", now);
-  assert.deepEqual(list.map((r) => r.path), ["/6.md", "/5.md", "/4.md", "/3.md", "/2.md"]);
+  for (let n = 1; n <= 12; n++) list = addRecent(list, `/${n}.md`, "roman", now);
+  assert.deepEqual(list.map((r) => r.path), ["/12.md", "/11.md", "/10.md", "/9.md", "/8.md", "/7.md", "/6.md", "/5.md", "/4.md", "/3.md", "/2.md"]);
 });
 
 test("un texte retiré disparaît, les autres gardent leur ordre", () => {

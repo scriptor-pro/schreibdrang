@@ -24,7 +24,7 @@ export interface Recent {
   title?: string;
 }
 
-export const MAX_RECENTS = 5;
+export const MAX_RECENTS = 11;
 
 const KEY = "schreibdrang.recents";
 
