@@ -1,0 +1,528 @@
+<!doctype html>
+<html lang="fr-BE">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f5ef">
+  <meta name="description" content="Schreibdrang*, logiciel d'écriture et aide à l'écriture, libre et francophone pour donner forme à vos romans, nouvelles, scénarios et pièces de théâtre.">
+  <title>Schreibdrang — L’élan d’écrire</title>
+  <style>
+html {
+  font-size: 100%;
+}
+
+body {
+  font-size: 1em;
+}
+
+:root {
+  color-scheme: light;
+  --paper: #f7f5ef;
+  --ink: #191918;
+  --muted: #66645f;
+  --blue: #315cf5;
+  --line: #d9d6cf;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  font-size: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  line-height: 1.55;
+}
+
+a {
+  color: inherit;
+}
+
+.wrap {
+  width: min(1160px, calc(100% - 48px));
+  margin: auto;
+}
+
+.top {
+  height: 78px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  font-size: 1.25em;
+  font-weight: 750;
+  letter-spacing: -0.06em;
+}
+
+.brand span {
+  color: var(--blue);
+}
+
+nav {
+  display: flex;
+  gap: 28px;
+  font-size: 0.8125em;
+  color: var(--muted);
+}
+
+nav a {
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--blue);
+}
+
+.hero {
+  padding: 104px 0 82px;
+  display: grid;
+  grid-template-columns: 1.05fr 0.95fr;
+  gap: 60px;
+  align-items: center;
+}
+
+.eyebrow {
+  letter-spacing: 0.16em;
+  font-size: 0.6875em;
+  font-weight: 750;
+  color: var(--blue);
+}
+
+h1 {
+  font-family: var(--serif);
+  font-weight: 400;
+  font-size: clamp(3.375em, 7vw, 5.75em);
+  line-height: 0.99;
+  letter-spacing: -0.055em;
+  margin: 22px 0 24px;
+}
+
+h1 em {
+  font-weight: 400;
+  color: var(--blue);
+}
+
+.intro {
+  font-size: 1.125em;
+  color: #55534e;
+  max-width: 540px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 32px;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--ink);
+  text-decoration: none;
+  font-size: 0.875em;
+  font-weight: 650;
+  transition: 0.2s;
+}
+
+.button.primary {
+  background: var(--ink);
+  color: #fff;
+}
+
+.button:hover {
+  transform: translateY(-2px);
+}
+
+.button.primary:hover {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+
+.fine {
+  font-size: 0.75em;
+  color: var(--muted);
+  margin-top: 18px;
+}
+
+.art {
+  position: relative;
+  min-height: 430px;
+  background: #e9e6de;
+  overflow: hidden;
+  padding: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.art::before {
+  content: ' ';
+  position: absolute;
+  width: 310px;
+  height: 390px;
+  background: #f9f8f3;
+  box-shadow: 0 16px 60px #19191818;
+  transform: rotate(3deg);
+}
+
+.page {
+  position: relative;
+  width: 250px;
+  min-height: 330px;
+  padding: 35px 29px;
+  background: #fffefa;
+  box-shadow: 0 16px 50px #19191818;
+  transform: rotate(-4deg);
+}
+
+.page small {
+  font-size: 0.5625em;
+  letter-spacing: 0.2em;
+  color: var(--blue);
+}
+
+.page h2 {
+  font: 1.875em/0.98 var(--serif);
+  margin: 23px 0;
+}
+
+.scribble {
+  font: italic 0.875em/1.8 var(--serif);
+  color: #67645c;
+}
+
+.rule {
+  height: 1px;
+  background: #dedbd4;
+  margin: 11px 0;
+}
+
+.note {
+  position: absolute;
+  right: 7%;
+  bottom: 13%;
+  background: var(--blue);
+  color: #fff;
+  padding: 15px 20px;
+  font: italic 0.9375em var(--serif);
+  transform: rotate(4deg);
+}
+
+.section {
+  padding: 86px 0;
+  border-top: 1px solid var(--line);
+}
+
+.section-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 40px;
+  align-items: end;
+  margin-bottom: 38px;
+}
+
+h2 {
+  font: 400 clamp(2.25em, 4vw, 3.25em)/1.05 var(--serif);
+  letter-spacing: -0.04em;
+  margin: 12px 0;
+}
+
+.section-head p {
+  max-width: 390px;
+  color: var(--muted);
+  margin: 0;
+}
+
+.formats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  border-top: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+}
+
+.format {
+  padding: 24px 20px;
+  min-height: 175px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.num {
+  font-size: 0.6875em;
+  color: var(--blue);
+  font-weight: 750;
+}
+
+.format h3 {
+  font: 1.5625em var(--serif);
+  margin: 24px 0 6px;
+}
+
+.format p {
+  font-size: 0.8125em;
+  color: var(--muted);
+  margin: 0;
+}
+
+.features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+}
+
+.feature {
+  background: var(--paper);
+  padding: 28px;
+  min-height: 200px;
+}
+
+.icon {
+  color: var(--blue);
+  font-size: 1.25em;
+}
+
+.feature h3 {
+  font: 1.5em var(--serif);
+  margin: 17px 0 8px;
+}
+
+.feature p {
+  font-size: 0.875em;
+  color: var(--muted);
+  margin: 0;
+}
+
+.quote {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 76px 9%;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 24px;
+  align-items: center;
+}
+
+.quote blockquote {
+  font: clamp(1.875em, 4vw, 2.875em)/1.2 var(--serif);
+  letter-spacing: -0.03em;
+  margin: 0;
+  max-width: 760px;
+}
+
+.quote span {
+  color: #a9a69e;
+  font-size: 0.75em;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 60px;
+}
+
+.values p {
+  color: var(--muted);
+  max-width: 540px;
+}
+
+.chips {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
+
+.chip {
+  padding: 7px 11px;
+  border: 1px solid var(--line);
+  font-size: 0.75em;
+}
+
+.cta {
+  padding: 90px 0;
+  text-align: center;
+  border-top: 1px solid var(--line);
+}
+
+.cta p {
+  color: var(--muted);
+  max-width: 550px;
+  margin: 15px auto 27px;
+}
+
+.footer {
+  border-top: 1px solid var(--line);
+  padding: 24px 0;
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.75em;
+  color: var(--muted);
+}
+
+.footer a {
+  color: var(--ink);
+}
+
+/* Tablettes */
+
+@media (max-width: 800px) {
+  .hero {
+    grid-template-columns: 1fr;
+    padding: 72px 0 60px;
+    gap: 38px;
+  }
+
+  .art {
+    min-height: 350px;
+  }
+
+  .formats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .format:last-child {
+    grid-column: span 2;
+  }
+
+  .features {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .section-head {
+    display: block;
+  }
+
+  .section-head p {
+    margin-top: 16px;
+  }
+
+  .values {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .quote {
+    grid-template-columns: 1fr;
+  }
+
+  .quote span {
+    margin-top: 10px;
+  }
+}
+
+/* Smartphones */
+
+@media (max-width: 520px) {
+  .wrap {
+    width: calc(100% - 34px);
+  }
+
+  .top {
+    height: 64px;
+  }
+
+  nav {
+    gap: 14px;
+    font-size: 0.6875em;
+  }
+
+  nav a:nth-child(2) {
+    display: none;
+  }
+
+  .hero {
+    padding-top: 55px;
+  }
+
+  h1 {
+    font-size: 3.625em;
+  }
+
+  .intro {
+    font-size: 1em;
+  }
+
+  .art {
+    min-height: 320px;
+  }
+
+  .page {
+    transform: scale(0.88) rotate(-4deg);
+  }
+
+  .formats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .format {
+    padding: 18px 14px;
+    min-height: 150px;
+  }
+
+  .features {
+    grid-template-columns: 1fr;
+  }
+
+  .feature {
+    min-height: auto;
+  }
+
+  .section {
+    padding: 62px 0;
+  }
+
+  .footer {
+    gap: 12px;
+    flex-direction: column;
+  }
+}
+
+/* Préférences de réduction des animations */
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  ::before,
+  ::after {
+    transition: none !important;
+  }
+}
+
+  </style>
+</head>
+<body>
+  <header class="wrap top"><a class="brand" href="#accueil" aria-label="Schreibdrang, accueil">Schreibdrang<span>*</span></a><nav aria-label="Navigation principale"><a href="#formats">Formats</a><a href="#atelier">L’atelier</a><a href="#philosophie">Philosophie</a><a href="#telecharger">Télécharger</a></nav></header>
+  <main>
+    <section class="wrap hero" id="accueil"><div><div class="eyebrow">* : le besoin impérieux d'écrire</div><h1>Faites place<br>à <em>l’histoire.</em></h1><p class="intro">Schreibdrang vous accompagne de la première phrase au dernier point. Un espace de travail pensé pour écrire des romans, des nouvelles, des scénarios et du théâtre, à votre rythme et selon vos règles.</p><div class="actions"><a class="button primary" href="https://github.com/scriptor-pro/schreibdrang/releases">Découvrir les versions</a><a class="button" href="https://github.com/scriptor-pro/schreibdrang">Voir le projet sur GitHub&nbsp; ↗</a></div><p class="fine">Logiciel libre · interface en français · Linux, macOS et Windows</p></div><div class="art" aria-label="Illustration d’une page de manuscrit"><div class="page"><small>UN NOUVEAU CHAPITRE</small><h2>La lumière<br>au bout du<br>chemin</h2><div class="scribble">Il restait une chose à faire.</div><div class="rule"></div><div class="rule"></div><div class="rule"></div><div class="scribble">Alors, elle ouvrit la porte.</div><div class="rule"></div></div><div class="note">et si tout commençait ici&nbsp;?</div></div></section>
+    <section class="section" id="formats"><div class="wrap"><div class="section-head"><div><div class="eyebrow">Un même élan, plusieurs formes</div><h2>À chaque histoire<br>son espace.</h2></div><p>Choisissez un cadre adapté à votre projet. Schreibdrang organise le travail quand vous le souhaitez et vous laisse libre quand vous préférez la page blanche.</p></div><div class="formats"><article class="format"><div class="num">01</div><h3>Roman</h3><p>Parties, chapitres, scènes et personnages.</p></article><article class="format"><div class="num">02</div><h3>Nouvelle</h3><p>Une histoire ramassée, scène après scène.</p></article><article class="format"><div class="num">03</div><h3>Scénario</h3><p>Écriture au format Fountain et modèles narratifs.</p></article><article class="format"><div class="num">04</div><h3>Théâtre</h3><p>Actes, scènes, personnages et répliques.</p></article><article class="format"><div class="num">05</div><h3>Page blanche</h3><p>Un texte libre, sans structure imposée.</p></article></div></div></section>
+    <section class="section" id="atelier"><div class="wrap"><div class="section-head"><div><div class="eyebrow">Tout ce qu’il faut, à portée de plume</div><h2>Votre histoire.<br>Vos repères.</h2></div><p>Un atelier qui soutient votre méthode sans écrire à votre place.</p></div><div class="features"><article class="feature"><div class="icon">✳</div><h3>Gardez le fil</h3><p>Déplacez vos scènes, prenez des notes et retrouvez vos personnages et vos lieux au même endroit.</p></article><article class="feature"><div class="icon">↗</div><h3>Voyez votre avancée</h3><p>Suivez les mots écrits, fixez un objectif quotidien et mesurez votre progression dans le temps.</p></article><article class="feature"><div class="icon">⌘</div><h3>Écrivez sans crainte</h3><p>L’enregistrement automatique et l’historique des versions vous permettent de revenir sur vos pas.</p></article><article class="feature"><div class="icon">Aa</div><h3>Relisez avec soin</h3><p>Appuyez-vous sur Grammalecte pour la correction, et utilisez Antidote si vous le souhaitez.</p></article><article class="feature"><div class="icon">⇩</div><h3>Emportez votre texte</h3><p>Importez et exportez dans les formats courants, dont PDF, Word, OpenDocument, EPUB, Fountain et Markdown.</p></article><article class="feature"><div class="icon">◐</div><h3>À votre façon</h3><p>Choisissez votre thème, votre confort de lecture et la structure qui convient à votre projet.</p></article></div></div></section>
+    <section class="wrap quote"><blockquote>« Le meilleur outil d’écriture, c’est celui qui vous laisse entendre votre propre voix. »</blockquote><span>Schreibdrang, l’élan d’écrire</span></section>
+    <section class="section" id="philosophie"><div class="wrap values"><div><div class="eyebrow">Un outil à votre service</div><h2>Vos mots restent<br>les vôtres.</h2></div><div><p>Schreibdrang ne génère pas votre texte avec une IA. L’application vous aide à organiser, relire et faire avancer votre travail, tout en vous laissant maître de chaque phrase.</p><p>Vos projets sont enregistrés sur votre ordinateur. Vous pouvez choisir de les sauvegarder en ligne, vers un service compatible, quand vous le décidez.</p><div class="chips"><span class="chip">Logiciel libre · GPL-3.0+</span><span class="chip">Français d’abord</span><span class="chip">Accessible</span><span class="chip">Vos fichiers, chez vous</span></div></div></div></section>
+    <section class="cta" id="telecharger"><div class="wrap"><div class="eyebrow">Le prochain chapitre commence ici</div><h2>Envie de vous lancer&nbsp;?</h2><p>Schreibdrang est en cours de développement. Consultez les versions disponibles, découvrez le code ou suivez les prochaines étapes sur GitHub.</p><a class="button primary" href="https://github.com/scriptor-pro/schreibdrang/releases">Voir les téléchargements&nbsp; ↗</a></div></section>
+  </main>
+  <footer class="wrap footer"><span>© Schreibdrang* · Logiciel libre pour les histoires en devenir.</span><span><a href="https://github.com/scriptor-pro/schreibdrang">Code source sur GitHub</a> · Français, avec soin.</span></footer>
+</body>
+</html>
